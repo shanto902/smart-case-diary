@@ -1,55 +1,116 @@
 import { useFonts } from 'expo-font';
-import { DarkTheme, DefaultTheme, Stack, ThemeProvider } from 'expo-router';
+import {
+  DefaultTheme,
+  Stack,
+  ThemeProvider,
+  router,
+  useSegments,
+} from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { useEffect } from 'react';
+import { AppState } from 'react-native';
 import 'react-native-reanimated';
+import { THEME } from '../src/constants/theme';
+import { useAuthStore } from '../src/store/useAuthStore';
+import { useCaseStore } from '../src/store/useCaseStore';
 
-import { useColorScheme } from '@/components/useColorScheme';
-
-export {
-  // Catch any errors thrown by the Layout component.
-  ErrorBoundary,
-} from 'expo-router';
+export { ErrorBoundary } from 'expo-router';
 
 export const unstable_settings = {
-  // Ensure that reloading on `/modal` keeps a back button present.
-  anchor: '(tabs)',
+  initialRouteName: '(tabs)',
 };
 
-// Prevent the splash screen from auto-hiding before asset loading is complete.
 SplashScreen.preventAutoHideAsync();
 
 export default function RootLayout() {
   const [loaded, error] = useFonts({
     SpaceMono: require('../assets/fonts/SpaceMono-Regular.ttf'),
   });
+  const initializeCases = useCaseStore((s) => s.initialize);
+  const triggerAutoSync = useCaseStore((s) => s.triggerAutoSync);
+  const { session, authChecked, isLocked, initAuth } = useAuthStore();
+  const segments = useSegments();
 
-  // Expo Router uses Error Boundaries to catch errors in the navigation tree.
   useEffect(() => {
     if (error) throw error;
   }, [error]);
 
   useEffect(() => {
-    if (loaded) {
+    initAuth();
+  }, [initAuth]);
+
+  useEffect(() => {
+    if (session && !isLocked) {
+      initializeCases();
+    }
+  }, [session, isLocked, initializeCases]);
+
+  useEffect(() => {
+    if (!session || isLocked) return;
+
+    const sub = AppState.addEventListener('change', (nextState) => {
+      if (nextState === 'active') {
+        void triggerAutoSync(true);
+      }
+    });
+
+    const interval = setInterval(() => {
+      void triggerAutoSync(true);
+    }, 60_000);
+
+    return () => {
+      sub.remove();
+      clearInterval(interval);
+    };
+  }, [session, isLocked, triggerAutoSync]);
+
+  useEffect(() => {
+    if (!loaded || !authChecked) return;
+
+    const currentRoot = segments[0];
+    if (!session) {
+      if (currentRoot !== 'login') {
+        router.replace('/login');
+      }
+    } else if (isLocked) {
+      if (currentRoot !== 'unlock') {
+        router.replace('/unlock');
+      }
+    } else if (currentRoot === 'login' || currentRoot === 'unlock') {
+      router.replace('/(tabs)');
+    }
+  }, [loaded, authChecked, session, isLocked, segments]);
+
+  useEffect(() => {
+    if (loaded && authChecked) {
       SplashScreen.hideAsync();
     }
-  }, [loaded]);
+  }, [loaded, authChecked]);
 
-  if (!loaded) {
+  if (!loaded || !authChecked) {
     return null;
   }
 
-  return <RootLayoutNav />;
-}
-
-function RootLayoutNav() {
-  const colorScheme = useColorScheme();
-
   return (
-    <ThemeProvider value={colorScheme === 'dark' ? DarkTheme : DefaultTheme}>
-      <Stack>
+    <ThemeProvider value={DefaultTheme}>
+      <Stack
+        screenOptions={{
+          headerStyle: { backgroundColor: THEME.primary },
+          headerTintColor: '#FFFFFF',
+          headerTitleStyle: { fontWeight: '700' },
+        }}
+      >
+        <Stack.Screen name="login" options={{ headerShown: false }} />
+        <Stack.Screen name="unlock" options={{ headerShown: false }} />
         <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
-        <Stack.Screen name="modal" options={{ presentation: 'modal' }} />
+        <Stack.Screen
+          name="case/form"
+          options={{ title: 'মামলার তথ্য ফর্ম' }}
+        />
+        <Stack.Screen
+          name="case/[id]"
+          options={{ title: 'মামলার বিস্তারিত' }}
+        />
       </Stack>
     </ThemeProvider>
   );

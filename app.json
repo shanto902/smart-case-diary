@@ -1,14 +1,22 @@
 {
   "expo": {
-    "name": "smart-case-diary",
+    "name": "Smart Case Diary",
     "slug": "smart-case-diary",
     "version": "1.0.0",
+    "locales": {
+      "en": "./locales/en.json",
+      "bn": "./locales/bn.json"
+    },
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",
     "scheme": "smartcasediary",
     "userInterfaceStyle": "automatic",
     "ios": {
-      "supportsTablet": true
+      "supportsTablet": true,
+      "infoPlist": {
+        "NSSpeechRecognitionUsageDescription": "অফলাইন বাংলা স্পিচ-টু-টেক্সট ব্যবহারের জন্য অনুমতি প্রয়োজন।",
+        "NSMicrophoneUsageDescription": "বাংলায় ভয়েস ইনপুট দেওয়ার জন্য মাইক্রোফোনের অনুমতি প্রয়োজন।"
+      }
     },
     "android": {
       "adaptiveIcon": {
@@ -17,7 +25,14 @@
         "backgroundImage": "./assets/images/android-icon-background.png",
         "monochromeImage": "./assets/images/android-icon-monochrome.png"
       },
-      "predictiveBackGestureEnabled": false
+      "predictiveBackGestureEnabled": false,
+      "softwareKeyboardLayoutMode": "resize",
+      "permissions": [
+        "android.permission.RECORD_AUDIO",
+        "android.permission.USE_BIOMETRIC",
+        "android.permission.USE_FINGERPRINT"
+      ],
+      "package": "com.ashikshanto.smartcasediary"
     },
     "web": {
       "bundler": "metro",
@@ -30,13 +45,51 @@
         "expo-splash-screen",
         {
           "image": "./assets/images/splash-icon.png",
+          "imageWidth": 220,
           "resizeMode": "contain",
-          "backgroundColor": "#ffffff"
+          "backgroundColor": "#0F4C5C",
+          "dark": {
+            "image": "./assets/images/splash-icon.png",
+            "backgroundColor": "#092E38"
+          }
         }
-      ]
+      ],
+      "expo-sqlite",
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "মামলার নথির ছবি নির্বাচন করার জন্য গ্যালারির অনুমতি প্রয়োজন (ছবি কেবল ডিভাইসে প্রক্রিয়াকরণ হয়)।",
+          "cameraPermission": "মামলার নথির ছবি তোলার জন্য ক্যামেরার অনুমতি প্রয়োজন।"
+        }
+      ],
+      [
+        "expo-speech-recognition",
+        {
+          "microphonePermission": "বাংলায় ভয়েস ইনপুট দেওয়ার জন্য মাইক্রোফোনের অনুমতি প্রয়োজন।",
+          "speechRecognitionPermission": "স্পিচ-টু-টেক্সট ব্যবহারের জন্য অনুমতি প্রয়োজন।"
+        }
+      ],
+      [
+        "expo-local-authentication",
+        {
+          "faceIDPermission": "দ্রুত লগইনের জন্য ফেস আইডি / বায়োমেট্রিক ব্যবহারের অনুমতি প্রয়োজন।"
+        }
+      ],
+      "./plugins/withTesseractOcr",
+      "expo-secure-store"
     ],
     "experiments": {
       "typedRoutes": true
+    },
+    "extra": {
+      "router": {
+        "asyncRoutes": {
+          "web": true
+        }
+      },
+      "eas": {
+        "projectId": "c539f577-b4d8-4082-82c4-4e1ae145ed58"
+      }
     }
   }
 }
