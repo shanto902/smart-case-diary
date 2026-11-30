@@ -27,9 +27,11 @@ export default function LoginScreen() {
 
   const [mode, setMode] = useState<AuthMode>('login');
   const [identifier, setIdentifier] = useState('');
+  const [fullName, setFullName] = useState('');
   const [email, setEmail] = useState('');
   const [phone, setPhone] = useState('');
   const [password, setPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
   const [loading, setLoading] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const [isError, setIsError] = useState(false);
@@ -42,14 +44,25 @@ export default function LoginScreen() {
         return;
       }
     } else {
-      if (!email.trim() || !phone.trim() || !password) {
+      if (
+        !fullName.trim() ||
+        !email.trim() ||
+        !phone.trim() ||
+        !password ||
+        !confirmPassword
+      ) {
         setIsError(true);
-        setMessage('ইমেইল, মোবাইল নম্বর এবং পাসওয়ার্ড দিন।');
+        setMessage('নাম, ইমেইল, মোবাইল নম্বর, পাসওয়ার্ড এবং পাসওয়ার্ড নিশ্চিত করুন।');
         return;
       }
       if (password.length < 6) {
         setIsError(true);
         setMessage('পাসওয়ার্ড কমপক্ষে ৬ অক্ষরের হতে হবে।');
+        return;
+      }
+      if (password !== confirmPassword) {
+        setIsError(true);
+        setMessage('পাসওয়ার্ড এবং নিশ্চিত পাসওয়ার্ড মিলছে না।');
         return;
       }
     }
@@ -60,7 +73,7 @@ export default function LoginScreen() {
     const res =
       mode === 'login'
         ? await signInWithEmailOrPhone(identifier, password)
-        : await signUpWithEmailAndPhone(email, password, phone);
+        : await signUpWithEmailAndPhone(email, password, phone, fullName);
 
     setLoading(false);
 
@@ -161,6 +174,15 @@ export default function LoginScreen() {
             </>
           ) : (
             <>
+              <Text style={styles.label}>আপনার নাম *</Text>
+              <TextInput
+                style={styles.input}
+                placeholder="যেমন: অ্যাডভোকেট আব্দুল করিম"
+                placeholderTextColor={THEME.textMuted}
+                value={fullName}
+                onChangeText={setFullName}
+              />
+
               <Text style={styles.label}>ইমেইল ঠিকানা *</Text>
               <TextInput
                 style={styles.input}
@@ -197,6 +219,20 @@ export default function LoginScreen() {
             value={password}
             onChangeText={setPassword}
           />
+
+          {mode === 'signup' && (
+            <>
+              <Text style={styles.label}>পাসওয়ার্ড নিশ্চিত করুন *</Text>
+              <TextInput
+                style={styles.input}
+                placeholder="পুনরায় পাসওয়ার্ড লিখুন"
+                placeholderTextColor={THEME.textMuted}
+                secureTextEntry
+                value={confirmPassword}
+                onChangeText={setConfirmPassword}
+              />
+            </>
+          )}
 
           <Pressable
             style={[styles.submitBtn, loading && { opacity: 0.6 }]}

@@ -160,7 +160,8 @@ export async function signInWithEmailOrPhone(
 export async function signUpWithEmailAndPhone(
   email: string,
   password: string,
-  rawPhone: string
+  rawPhone: string,
+  displayName: string
 ): Promise<AuthResult> {
   const supabase = getSupabaseClient();
   if (!supabase) {
@@ -174,12 +175,16 @@ export async function signUpWithEmailAndPhone(
   }
 
   const normalizedPhone = normalizeBdPhone(rawPhone);
+  const cleanName = displayName.trim();
   try {
     const { data, error } = await supabase.auth.signUp({
       email: email.trim(),
       password,
       options: {
         data: {
+          full_name: cleanName,
+          name: cleanName,
+          display_name: cleanName,
           phone: normalizedPhone,
         },
       },
@@ -197,6 +202,16 @@ export async function signUpWithEmailAndPhone(
       await saveLocalUserPhone(normalizedPhone);
     }
 
+    if (data.session && data.user) {
+      await supabase.from('profiles').upsert({
+        id: data.user.id,
+        email: data.user.email ?? email.trim(),
+        full_name: cleanName,
+        phone: normalizedPhone,
+        updated_at: new Date().toISOString(),
+      });
+    }
+
     return {
       success: true,
       user: data.user,
@@ -211,6 +226,137 @@ export async function signUpWithEmailAndPhone(
       user: null,
       session: null,
       messageBn: 'ইন্টারনেট সংযোগ নেই বা সার্ভারে পৌঁছানো যাচ্ছে না।',
+    };
+  }
+}
+
+export async function updateAccountName(fullName: string): Promise<{
+  success: boolean;
+  user: User | null;
+  messageBn: string;
+}> {
+  const supabase = getSupabaseClient();
+  if (!supabase) {
+    return {
+      success: false,
+      user: null,
+      messageBn: 'Supabase সংযুক্ত নয়।',
+    };
+  }
+
+  const cleanName = fullName.trim();
+  if (!cleanName) {
+    return {
+      success: false,
+      user: null,
+      messageBn: 'অনুগ্রহ করে আপনার নাম লিখুন।',
+    };
+  }
+
+  try {
+    const { data, error } = await supabase.auth.updateUser({
+      data: {
+        full_name: cleanName,
+        name: cleanName,
+        display_name: cleanName,
+      },
+    });
+    if (error) {
+      return {
+        success: false,
+        user: null,
+        messageBn: `নাম পরিবর্তন ব্যর্থ হয়েছে: ${error.message}`,
+      };
+    }
+
+    if (data.user?.id) {
+      await supabase.from('profiles').upsert({
+        id: data.user.id,
+        email: data.user.email ?? '',
+        full_name: cleanName,
+        phone: String(data.user.user_metadata?.phone ?? ''),
+        updated_at: new Date().toISOString(),
+      });
+    }
+
+    return {
+      success: true,
+      user: data.user,
+      messageBn: 'নাম সফলভাবে হালনাগাদ হয়েছে।',
+    };
+  } catch {
+    return {
+      success: false,
+      user: null,
+      messageBn: 'ইন্টারনেট সংযোগ না থাকায় নাম পরিবর্তন করা যায়নি।',
+    };
+  }
+}
+
+export async function updateAccountPassword(newPassword: string): Promise<{
+  success: boolean;
+  messageBn: string;
+}> {
+  const supabase = getSupabaseClient();
+  if (!supabase) {
+    return { success: false, messageBn: 'Supabase সংযুক্ত নয়।' };
+  }
+
+  if (newPassword.length < 6) {
+    return {
+      success: false,
+      messageBn: 'নতুন পাসওয়ার্ড কমপক্ষে ৬ অক্ষরের হতে হবে।',
+    };
+  }
+
+  try {
+    const { error } = await supabase.auth.updateUser({
+      password: newPassword,
+    });
+    if (error) {
+      return {
+        success: false,
+        messageBn: `পাসওয়ার্ড পরিবর্তন ব্যর্থ হয়েছে: ${error.message}`,
+      };
+    }
+    return {
+      success: true,
+      messageBn: 'পাসওয়ার্ড সফলভাবে পরিবর্তন হয়েছে।',
+    };
+  } catch {
+    return {
+      success: false,
+      messageBn: 'ইন্টারনেট সংযোগ না থাকায় পাসওয়ার্ড পরিবর্তন করা যায়নি।',
+    };
+  }
+}
+
+export async function deleteOwnAccount(): Promise<{
+  success: boolean;
+  messageBn: string;
+}> {
+  const supabase = getSupabaseClient();
+  if (!supabase) {
+    return { success: false, messageBn: 'Supabase সংযুক্ত নয়।' };
+  }
+
+  try {
+    const { error } = await supabase.rpc('delete_own_account');
+    if (error) {
+      return {
+        success: false,
+        messageBn: `অ্যাকাউন্ট মুছে ফেলা যায়নি: ${error.message}`,
+      };
+    }
+    await signOutUser();
+    return {
+      success: true,
+      messageBn: 'অ্যাকাউন্ট স্থায়ীভাবে মুছে ফেলা হয়েছে।',
+    };
+  } catch {
+    return {
+      success: false,
+      messageBn: 'ইন্টারনেট সংযোগ না থাকায় অ্যাকাউন্ট মুছে ফেলা যায়নি।',
     };
   }
 }

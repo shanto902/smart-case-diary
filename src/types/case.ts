@@ -9,12 +9,7 @@ export type CaseType =
   | 'পারিবারিক'
   | 'অন্যান্য';
 
-export type CaseStatus =
-  | 'চলমান'
-  | 'শুনানির অপেক্ষায়'
-  | 'রায়ের অপেক্ষায়'
-  | 'স্থগিত'
-  | 'নিষ্পত্তি';
+export type CaseStatus = string;
 
 export type SyncStatus = 'local_only' | 'pending_sync' | 'synced';
 
@@ -30,6 +25,7 @@ export type ActivityType =
 export interface LegalCase {
   id: string;
   caseNumber: string;
+  caseYear?: string;
   caseType: CaseType;
   policeStation: string;
   courtName: string;
@@ -38,6 +34,7 @@ export interface LegalCase {
   sectionsAndAct: string;
   filingDate: string;
   nextHearingDate: string;
+  nextHearingTime?: string;
   status: CaseStatus;
   notes: string;
   clientPhone: string;
@@ -48,6 +45,7 @@ export interface LegalCase {
 
 export interface LegalCaseInput {
   caseNumber: string;
+  caseYear?: string;
   caseType: CaseType;
   policeStation: string;
   courtName: string;
@@ -56,6 +54,7 @@ export interface LegalCaseInput {
   sectionsAndAct: string;
   filingDate: string;
   nextHearingDate: string;
+  nextHearingTime?: string;
   status: CaseStatus;
   notes: string;
   clientPhone: string;

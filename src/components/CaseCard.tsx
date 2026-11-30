@@ -25,6 +25,7 @@ export function CaseCard({ item, onPress }: CaseCardProps) {
           </View>
           <Text style={styles.caseNumber}>
             নং {toBanglaDigits(item.caseNumber)}
+            {item.caseYear ? `/${toBanglaDigits(item.caseYear)}` : ''}
           </Text>
         </View>
         <View style={[styles.statusBadge, { backgroundColor: statusColors.bg }]}>

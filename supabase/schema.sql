@@ -6,6 +6,7 @@ create table if not exists public.cases (
   id text primary key,
   user_id uuid not null references auth.users(id) on delete cascade,
   case_number text not null,
+  case_year text not null default '',
   case_type text not null,
   police_station text not null default '',
   court_name text not null default '',
@@ -14,6 +15,7 @@ create table if not exists public.cases (
   sections_and_act text not null default '',
   filing_date text not null default '',
   next_hearing_date text not null default '',
+  next_hearing_time text not null default '',
   status text not null default 'চলমান',
   notes text not null default '',
   client_phone text not null default '',
@@ -114,6 +116,77 @@ as $$
 $$;
 
 grant execute on function public.get_email_by_phone(text) to anon, authenticated;
+
+alter table public.cases
+  add column if not exists next_hearing_time text not null default '';
+
+alter table public.cases
+  add column if not exists case_year text not null default '';
+
+-- User profiles table (stores Display Name + Phone alongside Email)
+create table if not exists public.profiles (
+  id uuid primary key references auth.users(id) on delete cascade,
+  email text not null default '',
+  full_name text not null default '',
+  phone text not null default '',
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+
+alter table public.profiles enable row level security;
+
+drop policy if exists "Users can view and update own profile" on public.profiles;
+create policy "Users can view and update own profile"
+  on public.profiles for all
+  using (auth.uid() = id)
+  with check (auth.uid() = id);
+
+create or replace function public.handle_new_user()
+returns trigger
+language plpgsql
+security definer
+set search_path = public
+as $$
+begin
+  insert into public.profiles (id, email, full_name, phone)
+  values (
+    new.id,
+    coalesce(new.email, ''),
+    coalesce(new.raw_user_meta_data->>'full_name', new.raw_user_meta_data->>'name', ''),
+    coalesce(new.raw_user_meta_data->>'phone', new.phone, '')
+  )
+  on conflict (id) do update set
+    email = excluded.email,
+    full_name = excluded.full_name,
+    phone = excluded.phone,
+    updated_at = now();
+  return new;
+end;
+$$;
+
+drop trigger if exists on_auth_user_created on auth.users;
+create trigger on_auth_user_created
+  after insert on auth.users
+  for each row execute procedure public.handle_new_user();
+
+-- Allow an authenticated user to permanently delete their own account and cascaded data
+create or replace function public.delete_own_account()
+returns void
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  uid uuid := auth.uid();
+begin
+  if uid is null then
+    raise exception 'Not authenticated';
+  end if;
+  delete from auth.users where id = uid;
+end;
+$$;
+
+grant execute on function public.delete_own_account() to authenticated;
 
 -- Refresh PostgREST schema cache immediately
 notify pgrst, 'reload schema';

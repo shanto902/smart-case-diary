@@ -38,6 +38,20 @@ export default function DashboardScreen() {
         </View>
       )}
 
+      <Pressable
+        style={({ pressed }) => [
+          styles.quickSearchBtn,
+          pressed && { opacity: 0.85 },
+        ]}
+        onPress={() => router.push('/(tabs)/cases?focusSearch=1')}
+      >
+        <Ionicons name="search" size={18} color={THEME.primary} />
+        <Text style={styles.quickSearchText}>
+          দ্রুত মামলা খুঁজুন (নম্বর, পক্ষ, থানা বা আদালত)...
+        </Text>
+        <Ionicons name="mic-outline" size={18} color={THEME.primary} />
+      </Pressable>
+
       <View style={styles.statsGrid}>
         <View style={styles.statsRow}>
           <View style={styles.statCard}>
@@ -155,6 +169,24 @@ const styles = StyleSheet.create({
   errorText: {
     color: THEME.danger,
     fontSize: 13,
+  },
+  quickSearchBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    backgroundColor: THEME.surface,
+    borderWidth: 1,
+    borderColor: THEME.border,
+    borderRadius: 12,
+    paddingHorizontal: 14,
+    paddingVertical: 12,
+    marginBottom: 14,
+  },
+  quickSearchText: {
+    flex: 1,
+    fontSize: 13,
+    color: THEME.textMuted,
+    fontWeight: '500',
   },
   statsGrid: {
     gap: 10,

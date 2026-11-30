@@ -10,6 +10,7 @@ import {
 } from 'react-native';
 import { THEME } from '../constants/theme';
 import { KISHOREGANJ_THANAS } from '../services/extraction/dictionaries';
+import { normalizeBanglaForMatch } from '../utils/fuzzyMatch';
 
 interface ThanaAutocompleteProps {
   value: string;
@@ -19,20 +20,8 @@ interface ThanaAutocompleteProps {
   placeholder?: string;
   options?: string[];
   compact?: boolean;
-}
-
-/**
- * Normalizes visually identical Bangla decomposed/precomposed characters
- * (e.g. য় vs য+়, ড় vs ড+়) so keyboard input always matches dictionary items.
- */
-function normalizeBanglaChars(input: string): string {
-  return input
-    .normalize('NFC')
-    .replace(/য়/g, 'য়')
-    .replace(/ড়/g, 'ড়')
-    .replace(/ঢ়/g, 'ঢ়')
-    .toLowerCase()
-    .trim();
+  strictSelection?: boolean;
+  focused?: boolean;
 }
 
 export function ThanaAutocomplete({
@@ -43,15 +32,19 @@ export function ThanaAutocomplete({
   placeholder = 'থানার নাম নির্বাচন বা লিখুন...',
   options = KISHOREGANJ_THANAS,
   compact = false,
+  strictSelection = false,
+  focused = false,
 }: ThanaAutocompleteProps) {
   const [isOpen, setIsOpen] = useState(false);
 
   const filteredOptions = useMemo(() => {
-    const query = normalizeBanglaChars(value);
+    const query = normalizeBanglaForMatch(value);
     if (!query) return options;
-    return options.filter((item) =>
-      normalizeBanglaChars(item).includes(query)
-    );
+    const tokens = query.split(' ').filter(Boolean);
+    return options.filter((item) => {
+      const normItem = normalizeBanglaForMatch(item);
+      return tokens.every((t) => normItem.includes(t));
+    });
   }, [value, options]);
 
   const handleSelect = (item: string) => {
@@ -59,9 +52,30 @@ export function ThanaAutocomplete({
     setIsOpen(false);
   };
 
+  const handleBlur = () => {
+    if (strictSelection && value.trim()) {
+      const normVal = normalizeBanglaForMatch(value);
+      const exact = options.find(
+        (opt) => normalizeBanglaForMatch(opt) === normVal
+      );
+      if (exact) {
+        if (exact !== value) onChangeText(exact);
+      } else {
+        onChangeText('');
+      }
+    }
+    onBlur?.();
+  };
+
   return (
     <View style={styles.wrapper}>
-      <View style={[styles.inputRow, compact && styles.inputRowCompact]}>
+      <View
+        style={[
+          styles.inputRow,
+          compact && styles.inputRowCompact,
+          focused && styles.inputRowFocused,
+        ]}
+      >
         <TextInput
           style={[styles.input, compact && styles.inputCompact]}
           value={value}
@@ -75,9 +89,7 @@ export function ThanaAutocomplete({
             setIsOpen(true);
             onFocus?.();
           }}
-          onBlur={() => {
-            onBlur?.();
-          }}
+          onBlur={handleBlur}
         />
         {!!value && (
           <Pressable
@@ -104,45 +116,52 @@ export function ThanaAutocomplete({
         </Pressable>
       </View>
 
-      {isOpen && filteredOptions.length > 0 && (
+      {isOpen && (
         <View style={styles.dropdown}>
-          <ScrollView
-            nestedScrollEnabled
-            keyboardShouldPersistTaps="handled"
-            style={styles.dropdownScroll}
-          >
-            {filteredOptions.map((item) => {
-              const isSelected =
-                normalizeBanglaChars(item) === normalizeBanglaChars(value);
-              return (
-                <Pressable
-                  key={item}
-                  onPress={() => handleSelect(item)}
-                  style={({ pressed }) => [
-                    styles.optionRow,
-                    isSelected && styles.optionRowSelected,
-                    pressed && styles.optionRowPressed,
-                  ]}
-                >
-                  <Text
-                    style={[
-                      styles.optionText,
-                      isSelected && styles.optionTextSelected,
+          {filteredOptions.length > 0 ? (
+            <ScrollView
+              nestedScrollEnabled
+              keyboardShouldPersistTaps="handled"
+              style={styles.dropdownScroll}
+            >
+              {filteredOptions.map((item) => {
+                const isSelected =
+                  normalizeBanglaForMatch(item) ===
+                  normalizeBanglaForMatch(value);
+                return (
+                  <Pressable
+                    key={item}
+                    onPress={() => handleSelect(item)}
+                    style={({ pressed }) => [
+                      styles.optionRow,
+                      isSelected && styles.optionRowSelected,
+                      pressed && styles.optionRowPressed,
                     ]}
                   >
-                    {item}
-                  </Text>
-                  {isSelected && (
-                    <Ionicons
-                      name="checkmark"
-                      size={16}
-                      color={THEME.primary}
-                    />
-                  )}
-                </Pressable>
-              );
-            })}
-          </ScrollView>
+                    <Text
+                      style={[
+                        styles.optionText,
+                        isSelected && styles.optionTextSelected,
+                      ]}
+                    >
+                      {item}
+                    </Text>
+                    {isSelected && (
+                      <Ionicons
+                        name="checkmark"
+                        size={16}
+                        color={THEME.primary}
+                      />
+                    )}
+                  </Pressable>
+                );
+              })}
+            </ScrollView>
+          ) : (
+            <Text style={styles.emptyOptionText}>
+              তালিকায় কোনো মিল পাওয়া যায়নি
+            </Text>
+          )}
         </View>
       )}
     </View>
@@ -169,6 +188,10 @@ const styles = StyleSheet.create({
     borderRadius: 8,
     paddingHorizontal: 10,
   },
+  inputRowFocused: {
+    borderColor: THEME.primary,
+    borderWidth: 1.5,
+  },
   input: {
     flex: 1,
     paddingVertical: 10,
@@ -188,12 +211,12 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: THEME.border,
     borderRadius: 10,
-    maxHeight: 190,
+    maxHeight: 220,
     overflow: 'hidden',
     elevation: 4,
   },
   dropdownScroll: {
-    maxHeight: 190,
+    maxHeight: 220,
   },
   optionRow: {
     flexDirection: 'row',
@@ -211,11 +234,19 @@ const styles = StyleSheet.create({
     backgroundColor: THEME.surfaceAlt,
   },
   optionText: {
-    fontSize: 14,
+    fontSize: 13,
     color: THEME.text,
+    flex: 1,
+    paddingRight: 8,
   },
   optionTextSelected: {
     fontWeight: '700',
     color: THEME.primary,
+  },
+  emptyOptionText: {
+    fontSize: 12,
+    color: THEME.textMuted,
+    padding: 12,
+    textAlign: 'center',
   },
 });

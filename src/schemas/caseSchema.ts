@@ -43,6 +43,10 @@ export const caseFormSchema = z.object({
     .string()
     .trim()
     .min(1, 'মামলা নম্বর আবশ্যক'),
+  caseYear: z
+    .string()
+    .transform((val) => val.trim())
+    .default(''),
   caseType: z.enum([
     'সি আর',
     'জি আর',
@@ -64,13 +68,7 @@ export const caseFormSchema = z.object({
   sectionsAndAct: z.string().trim().default(''),
   filingDate: isoDateOrEmpty,
   nextHearingDate: isoDateOrEmpty,
-  status: z.enum([
-    'চলমান',
-    'শুনানির অপেক্ষায়',
-    'রায়ের অপেক্ষায়',
-    'স্থগিত',
-    'নিষ্পত্তি',
-  ]),
+  status: z.string().trim().min(1, 'মামলার অবস্থা আবশ্যক').default('চলমান'),
   notes: z.string().trim().default(''),
   clientPhone: z.string().trim().default(''),
 });

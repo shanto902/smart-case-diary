@@ -13,6 +13,7 @@ import 'react-native-reanimated';
 import { THEME } from '../src/constants/theme';
 import { useAuthStore } from '../src/store/useAuthStore';
 import { useCaseStore } from '../src/store/useCaseStore';
+import { usePreferencesStore } from '../src/store/usePreferencesStore';
 
 export { ErrorBoundary } from 'expo-router';
 
@@ -28,6 +29,7 @@ export default function RootLayout() {
   });
   const initializeCases = useCaseStore((s) => s.initialize);
   const triggerAutoSync = useCaseStore((s) => s.triggerAutoSync);
+  const loadPreferences = usePreferencesStore((s) => s.loadPreferences);
   const { session, authChecked, isLocked, initAuth } = useAuthStore();
   const segments = useSegments();
 
@@ -37,7 +39,8 @@ export default function RootLayout() {
 
   useEffect(() => {
     initAuth();
-  }, [initAuth]);
+    loadPreferences();
+  }, [initAuth, loadPreferences]);
 
   useEffect(() => {
     if (session && !isLocked) {

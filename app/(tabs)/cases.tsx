@@ -1,8 +1,10 @@
 import { Ionicons } from '@expo/vector-icons';
-import { router } from 'expo-router';
-import React, { useState } from 'react';
+import { router, useLocalSearchParams } from 'expo-router';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   FlatList,
+  Keyboard,
+  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -10,6 +12,7 @@ import {
   TextInput,
   View,
 } from 'react-native';
+import { BanglaDatePickerModal } from '../../src/components/BanglaDatePickerModal';
 import { CaseCard } from '../../src/components/CaseCard';
 import { ThanaAutocomplete } from '../../src/components/ThanaAutocomplete';
 import { THEME } from '../../src/constants/theme';
@@ -17,12 +20,50 @@ import { useVoiceRecognition } from '../../src/hooks/useVoiceRecognition';
 import { CASE_STATUSES, CASE_TYPES } from '../../src/schemas/caseSchema';
 import { useCaseStore } from '../../src/store/useCaseStore';
 import { CaseStatus, CaseType } from '../../src/types/case';
-import { getTodayIsoDate, toBanglaDigits } from '../../src/utils/bangla';
+import {
+  formatBanglaDate,
+  getTodayIsoDate,
+  toBanglaDigits,
+} from '../../src/utils/bangla';
 
 export default function CasesScreen() {
+  const { focusSearch } = useLocalSearchParams<{ focusSearch?: string }>();
   const { cases, filters, setFilters, resetFilters, isLoading, refreshAll } =
     useCaseStore();
   const [showFilters, setShowFilters] = useState(false);
+  const [dateTarget, setDateTarget] = useState<'dateFrom' | 'dateTo' | null>(
+    null
+  );
+  const [keyboardHeight, setKeyboardHeight] = useState(0);
+  const searchInputRef = useRef<React.ComponentRef<typeof TextInput> | null>(
+    null
+  );
+
+  useEffect(() => {
+    if (focusSearch === '1') {
+      const timer = setTimeout(() => {
+        searchInputRef.current?.focus();
+      }, 150);
+      return () => clearTimeout(timer);
+    }
+  }, [focusSearch]);
+
+  useEffect(() => {
+    const showEvent =
+      Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow';
+    const hideEvent =
+      Platform.OS === 'ios' ? 'keyboardWillHide' : 'keyboardDidHide';
+    const showSub = Keyboard.addListener(showEvent, (e) => {
+      setKeyboardHeight(e.endCoordinates.height);
+    });
+    const hideSub = Keyboard.addListener(hideEvent, () => {
+      setKeyboardHeight(0);
+    });
+    return () => {
+      showSub.remove();
+      hideSub.remove();
+    };
+  }, []);
 
   const {
     isListening,
@@ -60,89 +101,7 @@ export default function CasesScreen() {
 
   return (
     <View style={styles.container}>
-      <View style={styles.searchHeader}>
-        <View style={styles.searchInputWrap}>
-          <Ionicons name="search" size={18} color={THEME.textMuted} />
-          <TextInput
-            style={styles.searchInput}
-            placeholder="মামলা নং, পক্ষ, থানা, ধারা বা নোট খুঁজুন..."
-            placeholderTextColor={THEME.textMuted}
-            value={filters.query ?? ''}
-            onChangeText={(text) => setFilters({ query: text })}
-          />
-          {!!filters.query && (
-            <Pressable onPress={() => setFilters({ query: '' })} hitSlop={6}>
-              <Ionicons name="close-circle" size={18} color={THEME.textMuted} />
-            </Pressable>
-          )}
-          <Pressable
-            onPress={handleToggleVoiceSearch}
-            hitSlop={6}
-            style={[
-              styles.voiceIconBtn,
-              isListening && styles.voiceIconBtnActive,
-            ]}
-          >
-            <Ionicons
-              name={isListening ? 'stop-circle' : 'mic-outline'}
-              size={19}
-              color={
-                isListening
-                  ? '#FFFFFF'
-                  : isVoiceModuleAvailable
-                    ? THEME.primary
-                    : THEME.textMuted
-              }
-            />
-          </Pressable>
-        </View>
-
-        <Pressable
-          style={[
-            styles.filterToggleBtn,
-            (showFilters || hasActiveFilter) && styles.filterToggleBtnActive,
-          ]}
-          onPress={() => setShowFilters((prev) => !prev)}
-        >
-          <Ionicons
-            name="options-outline"
-            size={20}
-            color={showFilters || hasActiveFilter ? '#FFFFFF' : THEME.primary}
-          />
-        </Pressable>
-
-        <Pressable
-          style={styles.addBtn}
-          onPress={() => router.push('/case/form')}
-        >
-          <Ionicons name="add" size={22} color="#FFFFFF" />
-        </Pressable>
-      </View>
-
-      {isListening && (
-        <View style={styles.listeningBar}>
-          <Ionicons name="radio-button-on" size={14} color={THEME.danger} />
-          <Text style={styles.listeningText}>
-            শুনছি ({locale === 'bn-BD' ? 'বাংলা' : 'English'})... কথা বলুন
-          </Text>
-          <Pressable
-            style={styles.langPill}
-            onPress={() => switchLocale(locale === 'bn-BD' ? 'en-US' : 'bn-BD')}
-          >
-            <Text style={styles.langPillText}>
-              {locale === 'bn-BD' ? 'EN এ পরিবর্তন' : 'বাংলায় পরিবর্তন'}
-            </Text>
-          </Pressable>
-        </View>
-      )}
-
-      {!!voiceError && (
-        <View style={styles.voiceErrorBar}>
-          <Text style={styles.voiceErrorText}>{voiceError}</Text>
-        </View>
-      )}
-
-      {/* Quick Filter Pills */}
+      {/* Quick Filter Pills at Top */}
       <View style={styles.quickBar}>
         <ScrollView horizontal showsHorizontalScrollIndicator={false}>
           <Pressable
@@ -209,6 +168,43 @@ export default function CasesScreen() {
         </ScrollView>
       </View>
 
+      <View style={styles.countRow}>
+        <Text style={styles.countText}>
+          পাওয়া গেছে: {toBanglaDigits(cases.length)} টি মামলা
+        </Text>
+        {(hasActiveFilter || !!filters.query) && (
+          <Pressable onPress={resetFilters}>
+            <Text style={styles.clearAllText}>সব মুছুন</Text>
+          </Pressable>
+        )}
+      </View>
+
+      <FlatList
+        data={cases}
+        keyExtractor={(item) => item.id}
+        contentContainerStyle={styles.listContent}
+        keyboardShouldPersistTaps="handled"
+        refreshing={isLoading}
+        onRefresh={refreshAll}
+        renderItem={({ item }) => (
+          <CaseCard
+            item={item}
+            onPress={() => router.push(`/case/${item.id}`)}
+          />
+        )}
+        ListEmptyComponent={
+          <View style={styles.emptyWrap}>
+            <Ionicons
+              name="folder-open-outline"
+              size={42}
+              color={THEME.textMuted}
+            />
+            <Text style={styles.emptyText}>কোনো মামলা পাওয়া যায়নি</Text>
+          </View>
+        }
+      />
+
+      {/* Expandable Filter Panel above Bottom Dock */}
       {showFilters && (
         <View style={styles.filterPanel}>
           <Text style={styles.filterLabel}>মামলার ধরন</Text>
@@ -273,58 +269,147 @@ export default function CasesScreen() {
           </View>
 
           <View style={styles.filterInputRow}>
-            <TextInput
-              style={[styles.smallInput, { flex: 1 }]}
-              placeholder="শুনানি শুরু (YYYY-MM-DD)"
-              placeholderTextColor={THEME.textMuted}
-              value={filters.dateFrom ?? ''}
-              onChangeText={(text) => setFilters({ dateFrom: text })}
-            />
-            <TextInput
-              style={[styles.smallInput, { flex: 1 }]}
-              placeholder="শুনানি শেষ (YYYY-MM-DD)"
-              placeholderTextColor={THEME.textMuted}
-              value={filters.dateTo ?? ''}
-              onChangeText={(text) => setFilters({ dateTo: text })}
-            />
-          </View>
-
-          {hasActiveFilter && (
-            <Pressable style={styles.resetBtn} onPress={resetFilters}>
-              <Text style={styles.resetBtnText}>সব ফিল্টার মুছুন</Text>
+            <Pressable
+              style={[styles.dateFilterBtn, { flex: 1 }]}
+              onPress={() => setDateTarget('dateFrom')}
+            >
+              <Ionicons
+                name="calendar-outline"
+                size={14}
+                color={THEME.primary}
+              />
+              <Text style={styles.dateFilterText} numberOfLines={1}>
+                {filters.dateFrom
+                  ? formatBanglaDate(filters.dateFrom)
+                  : 'শুরুর তারিখ'}
+              </Text>
             </Pressable>
-          )}
+            <Pressable
+              style={[styles.dateFilterBtn, { flex: 1 }]}
+              onPress={() => setDateTarget('dateTo')}
+            >
+              <Ionicons
+                name="calendar-outline"
+                size={14}
+                color={THEME.primary}
+              />
+              <Text style={styles.dateFilterText} numberOfLines={1}>
+                {filters.dateTo
+                  ? formatBanglaDate(filters.dateTo)
+                  : 'শেষের তারিখ'}
+              </Text>
+            </Pressable>
+          </View>
         </View>
       )}
 
-      <View style={styles.countRow}>
-        <Text style={styles.countText}>
-          পাওয়া গেছে: {toBanglaDigits(cases.length)} টি মামলা
-        </Text>
+      {isListening && (
+        <View style={styles.listeningBar}>
+          <Ionicons name="radio-button-on" size={14} color={THEME.danger} />
+          <Text style={styles.listeningText}>
+            শুনছি ({locale === 'bn-BD' ? 'বাংলা' : 'English'})... কথা বলুন
+          </Text>
+          <Pressable
+            style={styles.langPill}
+            onPress={() => switchLocale(locale === 'bn-BD' ? 'en-US' : 'bn-BD')}
+          >
+            <Text style={styles.langPillText}>
+              {locale === 'bn-BD' ? 'EN এ পরিবর্তন' : 'বাংলায় পরিবর্তন'}
+            </Text>
+          </Pressable>
+        </View>
+      )}
+
+      {!!voiceError && (
+        <View style={styles.voiceErrorBar}>
+          <Text style={styles.voiceErrorText}>{voiceError}</Text>
+        </View>
+      )}
+
+      {/* Thumb-Friendly Bottom Search & Action Dock */}
+      <View
+        style={[
+          styles.bottomDock,
+          keyboardHeight > 0 && { marginBottom: keyboardHeight + 21 },
+        ]}
+      >
+        <View style={styles.searchInputWrap}>
+          <Ionicons name="search" size={18} color={THEME.textMuted} />
+          <TextInput
+            ref={searchInputRef}
+            style={styles.searchInput}
+            placeholder="মামলা নং, পক্ষ, থানা বা ধারা খুঁজুন..."
+            placeholderTextColor={THEME.textMuted}
+            value={filters.query ?? ''}
+            onChangeText={(text) => setFilters({ query: text })}
+          />
+          {!!filters.query && (
+            <Pressable onPress={() => setFilters({ query: '' })} hitSlop={6}>
+              <Ionicons name="close-circle" size={18} color={THEME.textMuted} />
+            </Pressable>
+          )}
+          <Pressable
+            onPress={handleToggleVoiceSearch}
+            hitSlop={6}
+            style={[
+              styles.voiceIconBtn,
+              isListening && styles.voiceIconBtnActive,
+            ]}
+          >
+            <Ionicons
+              name={isListening ? 'stop-circle' : 'mic-outline'}
+              size={20}
+              color={
+                isListening
+                  ? '#FFFFFF'
+                  : isVoiceModuleAvailable
+                    ? THEME.primary
+                    : THEME.textMuted
+              }
+            />
+          </Pressable>
+        </View>
+
+        <Pressable
+          style={[
+            styles.filterToggleBtn,
+            (showFilters || hasActiveFilter) && styles.filterToggleBtnActive,
+          ]}
+          onPress={() => setShowFilters((prev) => !prev)}
+        >
+          <Ionicons
+            name="options-outline"
+            size={20}
+            color={showFilters || hasActiveFilter ? '#FFFFFF' : THEME.primary}
+          />
+        </Pressable>
+
+        <Pressable
+          style={styles.addBtn}
+          onPress={() => router.push('/case/form')}
+        >
+          <Ionicons name="add" size={22} color="#FFFFFF" />
+        </Pressable>
       </View>
 
-      <FlatList
-        data={cases}
-        keyExtractor={(item) => item.id}
-        contentContainerStyle={styles.listContent}
-        refreshing={isLoading}
-        onRefresh={refreshAll}
-        renderItem={({ item }) => (
-          <CaseCard
-            item={item}
-            onPress={() => router.push(`/case/${item.id}`)}
-          />
-        )}
-        ListEmptyComponent={
-          <View style={styles.emptyWrap}>
-            <Ionicons
-              name="folder-open-outline"
-              size={42}
-              color={THEME.textMuted}
-            />
-            <Text style={styles.emptyText}>কোনো মামলা পাওয়া যায়নি</Text>
-          </View>
+      <BanglaDatePickerModal
+        visible={dateTarget !== null}
+        title={
+          dateTarget === 'dateFrom'
+            ? 'শুনানি শুরুর তারিখ'
+            : 'শুনানি শেষের তারিখ'
         }
+        value={
+          dateTarget === 'dateFrom'
+            ? (filters.dateFrom ?? '')
+            : (filters.dateTo ?? '')
+        }
+        onSelect={(iso) => {
+          if (dateTarget) {
+            void setFilters({ [dateTarget]: iso });
+          }
+        }}
+        onClose={() => setDateTarget(null)}
       />
     </View>
   );
@@ -335,63 +420,115 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: THEME.background,
   },
-  searchHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-    paddingHorizontal: 14,
-    paddingTop: 12,
-    paddingBottom: 10,
+  quickBar: {
     backgroundColor: THEME.surface,
+    paddingVertical: 9,
+    paddingHorizontal: 14,
     borderBottomWidth: 1,
     borderBottomColor: THEME.border,
   },
-  searchInputWrap: {
-    flex: 1,
+  quickChip: {
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: 16,
+    backgroundColor: THEME.surfaceAlt,
+    marginRight: 8,
+  },
+  quickChipActive: {
+    backgroundColor: THEME.primary,
+  },
+  quickChipText: {
+    fontSize: 12,
+    fontWeight: '600',
+    color: THEME.textSecondary,
+  },
+  quickChipTextActive: {
+    color: '#FFFFFF',
+  },
+  countRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    paddingHorizontal: 14,
+    paddingTop: 10,
+    paddingBottom: 4,
+  },
+  countText: {
+    fontSize: 12,
+    fontWeight: '600',
+    color: THEME.textMuted,
+  },
+  clearAllText: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: THEME.danger,
+  },
+  listContent: {
+    padding: 14,
+    paddingBottom: 20,
+  },
+  emptyWrap: {
+    alignItems: 'center',
+    marginTop: 48,
+  },
+  emptyText: {
+    fontSize: 15,
+    color: THEME.textMuted,
+    marginTop: 10,
+  },
+  filterPanel: {
+    backgroundColor: THEME.surface,
+    padding: 12,
+    borderTopWidth: 1,
+    borderTopColor: THEME.border,
+  },
+  filterLabel: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: THEME.textSecondary,
+    marginBottom: 6,
+    marginTop: 4,
+  },
+  chipScroll: {
+    marginBottom: 8,
+  },
+  chip: {
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 16,
+    backgroundColor: THEME.surfaceAlt,
+    marginRight: 6,
+  },
+  chipActive: {
+    backgroundColor: THEME.primary,
+  },
+  chipText: {
+    fontSize: 12,
+    color: THEME.textSecondary,
+    fontWeight: '600',
+  },
+  chipTextActive: {
+    color: '#FFFFFF',
+  },
+  filterInputRow: {
+    flexDirection: 'row',
+    gap: 8,
+    marginTop: 6,
+  },
+  dateFilterBtn: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
     backgroundColor: THEME.surfaceAlt,
-    borderRadius: 10,
-    paddingLeft: 10,
-    paddingRight: 6,
-    height: 42,
-  },
-  searchInput: {
-    flex: 1,
-    fontSize: 13,
-    color: THEME.text,
-  },
-  voiceIconBtn: {
-    width: 30,
-    height: 30,
     borderRadius: 8,
-    alignItems: 'center',
-    justifyContent: 'center',
+    paddingHorizontal: 10,
+    paddingVertical: 9,
   },
-  voiceIconBtnActive: {
-    backgroundColor: THEME.danger,
-  },
-  filterToggleBtn: {
-    width: 42,
-    height: 42,
-    borderRadius: 10,
-    borderWidth: 1,
-    borderColor: THEME.primary,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: THEME.surface,
-  },
-  filterToggleBtnActive: {
-    backgroundColor: THEME.primary,
-  },
-  addBtn: {
-    width: 42,
-    height: 42,
-    borderRadius: 10,
-    backgroundColor: THEME.primary,
-    alignItems: 'center',
-    justifyContent: 'center',
+  dateFilterText: {
+    fontSize: 12,
+    color: THEME.text,
+    fontWeight: '600',
+    flex: 1,
   },
   listeningBar: {
     flexDirection: 'row',
@@ -427,108 +564,61 @@ const styles = StyleSheet.create({
     fontSize: 12,
     color: '#78350F',
   },
-  quickBar: {
-    backgroundColor: THEME.surface,
-    paddingVertical: 8,
-    paddingHorizontal: 14,
-    borderBottomWidth: 1,
-    borderBottomColor: THEME.border,
-  },
-  quickChip: {
-    paddingHorizontal: 12,
-    paddingVertical: 6,
-    borderRadius: 16,
-    backgroundColor: THEME.surfaceAlt,
-    marginRight: 8,
-  },
-  quickChipActive: {
-    backgroundColor: THEME.primary,
-  },
-  quickChipText: {
-    fontSize: 12,
-    fontWeight: '600',
-    color: THEME.textSecondary,
-  },
-  quickChipTextActive: {
-    color: '#FFFFFF',
-  },
-  filterPanel: {
-    backgroundColor: THEME.surface,
-    padding: 12,
-    borderBottomWidth: 1,
-    borderBottomColor: THEME.border,
-  },
-  filterLabel: {
-    fontSize: 12,
-    fontWeight: '700',
-    color: THEME.textSecondary,
-    marginBottom: 6,
-    marginTop: 4,
-  },
-  chipScroll: {
-    marginBottom: 8,
-  },
-  chip: {
-    paddingHorizontal: 10,
-    paddingVertical: 6,
-    borderRadius: 16,
-    backgroundColor: THEME.surfaceAlt,
-    marginRight: 6,
-  },
-  chipActive: {
-    backgroundColor: THEME.primary,
-  },
-  chipText: {
-    fontSize: 12,
-    color: THEME.textSecondary,
-    fontWeight: '600',
-  },
-  chipTextActive: {
-    color: '#FFFFFF',
-  },
-  filterInputRow: {
+  bottomDock: {
     flexDirection: 'row',
+    alignItems: 'center',
     gap: 8,
-    marginTop: 6,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    backgroundColor: THEME.surface,
+    borderTopWidth: 1,
+    borderTopColor: THEME.border,
   },
-  smallInput: {
+  searchInputWrap: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
     backgroundColor: THEME.surfaceAlt,
-    borderRadius: 8,
-    paddingHorizontal: 10,
-    paddingVertical: 8,
-    fontSize: 12,
+    borderRadius: 12,
+    paddingLeft: 10,
+    paddingRight: 6,
+    height: 44,
+  },
+  searchInput: {
+    flex: 1,
+    fontSize: 13,
     color: THEME.text,
   },
-  resetBtn: {
-    marginTop: 10,
-    alignSelf: 'flex-end',
-  },
-  resetBtnText: {
-    color: THEME.danger,
-    fontSize: 12,
-    fontWeight: '700',
-  },
-  countRow: {
-    paddingHorizontal: 14,
-    paddingTop: 10,
-    paddingBottom: 4,
-  },
-  countText: {
-    fontSize: 12,
-    fontWeight: '600',
-    color: THEME.textMuted,
-  },
-  listContent: {
-    padding: 14,
-    paddingBottom: 32,
-  },
-  emptyWrap: {
+  voiceIconBtn: {
+    width: 32,
+    height: 32,
+    borderRadius: 10,
     alignItems: 'center',
-    marginTop: 48,
+    justifyContent: 'center',
   },
-  emptyText: {
-    fontSize: 15,
-    color: THEME.textMuted,
-    marginTop: 10,
+  voiceIconBtnActive: {
+    backgroundColor: THEME.danger,
+  },
+  filterToggleBtn: {
+    width: 44,
+    height: 44,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: THEME.primary,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: THEME.surface,
+  },
+  filterToggleBtnActive: {
+    backgroundColor: THEME.primary,
+  },
+  addBtn: {
+    width: 44,
+    height: 44,
+    borderRadius: 12,
+    backgroundColor: THEME.primary,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
 });

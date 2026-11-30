@@ -26,6 +26,7 @@ async function initializeDatabase(): Promise<SQLite.SQLiteDatabase> {
       id TEXT PRIMARY KEY NOT NULL,
       case_number TEXT NOT NULL,
       case_number_normalized TEXT NOT NULL DEFAULT '',
+      case_year TEXT NOT NULL DEFAULT '',
       case_type TEXT NOT NULL,
       police_station TEXT NOT NULL DEFAULT '',
       court_name TEXT NOT NULL DEFAULT '',
@@ -34,6 +35,7 @@ async function initializeDatabase(): Promise<SQLite.SQLiteDatabase> {
       sections_and_act TEXT NOT NULL DEFAULT '',
       filing_date TEXT NOT NULL DEFAULT '',
       next_hearing_date TEXT NOT NULL DEFAULT '',
+      next_hearing_time TEXT NOT NULL DEFAULT '',
       status TEXT NOT NULL DEFAULT 'চলমান',
       notes TEXT NOT NULL DEFAULT '',
       client_phone TEXT NOT NULL DEFAULT '',
@@ -68,6 +70,21 @@ async function initializeDatabase(): Promise<SQLite.SQLiteDatabase> {
       deleted_at TEXT NOT NULL
     );
   `);
+
+  // Safe migration for existing databases missing next_hearing_time
+  const cols = await db.getAllAsync<{ name: string }>(
+    'PRAGMA table_info(cases)'
+  );
+  if (!cols.some((c) => c.name === 'next_hearing_time')) {
+    await db.execAsync(
+      "ALTER TABLE cases ADD COLUMN next_hearing_time TEXT NOT NULL DEFAULT '';"
+    );
+  }
+  if (!cols.some((c) => c.name === 'case_year')) {
+    await db.execAsync(
+      "ALTER TABLE cases ADD COLUMN case_year TEXT NOT NULL DEFAULT '';"
+    );
+  }
 
   dbInstance = db;
   return db;

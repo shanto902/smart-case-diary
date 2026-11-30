@@ -1,9 +1,11 @@
-import { zodResolver } from '@hookform/resolvers/zod';
-import { router, Stack, useLocalSearchParams } from 'expo-router';
-import React, { useEffect, useState } from 'react';
-import { Controller, useForm } from 'react-hook-form';
+import { Ionicons } from "@expo/vector-icons";
+import { zodResolver } from "@hookform/resolvers/zod";
+import { router, Stack, useLocalSearchParams } from "expo-router";
+import React, { useEffect, useRef, useState } from "react";
+import { Controller, useForm } from "react-hook-form";
 import {
   Alert,
+  Keyboard,
   KeyboardAvoidingView,
   Platform,
   Pressable,
@@ -12,40 +14,64 @@ import {
   Text,
   TextInput,
   View,
-} from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { ThanaAutocomplete } from '../../src/components/ThanaAutocomplete';
-import { VoiceInputBar } from '../../src/components/VoiceInputBar';
-import { THEME } from '../../src/constants/theme';
-import { getCaseById } from '../../src/db/caseRepository';
+} from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { BanglaDatePickerModal } from "../../src/components/BanglaDatePickerModal";
+import { FloatingVoiceControl } from "../../src/components/FloatingVoiceControl";
+import { ThanaAutocomplete } from "../../src/components/ThanaAutocomplete";
+import { THEME } from "../../src/constants/theme";
+import { getCaseById } from "../../src/db/caseRepository";
 import {
   CASE_STATUSES,
   CASE_TYPES,
-  CaseFormValues,
   caseFormSchema,
-} from '../../src/schemas/caseSchema';
-import { useCaseStore } from '../../src/store/useCaseStore';
-import { getTodayIsoDate } from '../../src/utils/bangla';
+  CaseFormValues,
+} from "../../src/schemas/caseSchema";
+import {
+  KISHOREGANJ_COURTS,
+  KISHOREGANJ_THANAS,
+} from "../../src/services/extraction/dictionaries";
+import { useCaseStore } from "../../src/store/useCaseStore";
+import { usePreferencesStore } from "../../src/store/usePreferencesStore";
+import { formatBanglaDate, getTodayIsoDate } from "../../src/utils/bangla";
+import { findClosestOption } from "../../src/utils/fuzzyMatch";
 
 type VoiceTargetField =
-  | 'caseNumber'
-  | 'policeStation'
-  | 'courtName'
-  | 'partyName'
-  | 'oppositePartyName'
-  | 'sectionsAndAct'
-  | 'notes'
-  | 'clientPhone';
+  | "caseNumber"
+  | "caseYear"
+  | "partyName"
+  | "oppositePartyName"
+  | "policeStation"
+  | "courtName"
+  | "sectionsAndAct"
+  | "status"
+  | "clientPhone"
+  | "notes";
+
+const FIELD_ORDER: VoiceTargetField[] = [
+  "caseNumber",
+  "caseYear",
+  "partyName",
+  "oppositePartyName",
+  "policeStation",
+  "courtName",
+  "sectionsAndAct",
+  "status",
+  "clientPhone",
+  "notes",
+];
 
 const FIELD_LABELS: Record<VoiceTargetField, string> = {
-  caseNumber: 'মামলা নম্বর',
-  policeStation: 'থানার নাম',
-  courtName: 'আদালতের নাম',
-  partyName: 'পক্ষের নাম (বাদী)',
-  oppositePartyName: 'বিপক্ষের নাম (বিবাদী)',
-  sectionsAndAct: 'সংশ্লিষ্ট আইন ও ধারা',
-  notes: 'নোট / বিবরণ',
-  clientPhone: 'মক্কেলের মোবাইল',
+  caseNumber: "মামলা নম্বর",
+  caseYear: "মামলার সাল",
+  partyName: "পক্ষের নাম (বাদী)",
+  oppositePartyName: "বিপক্ষের নাম (বিবাদী)",
+  policeStation: "থানার নাম",
+  courtName: "আদালতের নাম",
+  sectionsAndAct: "সংশ্লিষ্ট আইন ও ধারা",
+  status: "মামলার অবস্থা",
+  clientPhone: "মক্কেলের মোবাইল",
+  notes: "নোট / বিবরণ",
 };
 
 export default function CaseFormScreen() {
@@ -56,32 +82,71 @@ export default function CaseFormScreen() {
   const isEditing = Boolean(id);
   const insets = useSafeAreaInsets();
   const { createCase, updateCase } = useCaseStore();
-  const [activeField, setActiveField] = useState<VoiceTargetField>('partyName');
+  const { autoVoiceOnFieldSelect, setAutoVoiceOnFieldSelect } =
+    usePreferencesStore();
+
+  const [activeField, setActiveField] =
+    useState<VoiceTargetField>("caseNumber");
+  const [autoTriggerToken, setAutoTriggerToken] = useState(0);
   const [submitting, setSubmitting] = useState(false);
+  const [keyboardHeight, setKeyboardHeight] = useState(0);
+  const [datePickerTarget, setDatePickerTarget] = useState<
+    "filingDate" | "nextHearingDate" | null
+  >(null);
+
+  const scrollRef = useRef<React.ComponentRef<typeof ScrollView> | null>(null);
+  const inputRefs = useRef<
+    Partial<
+      Record<VoiceTargetField, React.ComponentRef<typeof TextInput> | null>
+    >
+  >({});
 
   const {
     control,
     handleSubmit,
     reset,
     setValue,
+    watch,
     formState: { errors },
   } = useForm<CaseFormValues>({
     resolver: zodResolver(caseFormSchema) as never,
     defaultValues: {
-      caseNumber: '',
-      caseType: 'সি আর',
-      policeStation: '',
-      courtName: '',
-      partyName: '',
-      oppositePartyName: '',
-      sectionsAndAct: '',
+      caseNumber: "",
+      caseYear: "",
+      caseType: "সি আর",
+      policeStation: "",
+      courtName: "",
+      partyName: "",
+      oppositePartyName: "",
+      sectionsAndAct: "",
       filingDate: getTodayIsoDate(),
-      nextHearingDate: '',
-      status: 'চলমান',
-      notes: '',
-      clientPhone: '',
+      nextHearingDate: "",
+      status: "চলমান",
+      notes: "",
+      clientPhone: "",
     },
   });
+
+  const filingDateVal = watch("filingDate");
+  const nextHearingDateVal = watch("nextHearingDate");
+
+  useEffect(() => {
+    const showEvent =
+      Platform.OS === "ios" ? "keyboardWillShow" : "keyboardDidShow";
+    const hideEvent =
+      Platform.OS === "ios" ? "keyboardWillHide" : "keyboardDidHide";
+
+    const showSub = Keyboard.addListener(showEvent, (e) => {
+      setKeyboardHeight(e.endCoordinates.height);
+    });
+    const hideSub = Keyboard.addListener(hideEvent, () => {
+      setKeyboardHeight(0);
+    });
+    return () => {
+      showSub.remove();
+      hideSub.remove();
+    };
+  }, []);
 
   useEffect(() => {
     if (id) {
@@ -89,6 +154,7 @@ export default function CaseFormScreen() {
         if (found) {
           reset({
             caseNumber: found.caseNumber,
+            caseYear: found.caseYear ?? "",
             caseType: found.caseType,
             policeStation: found.policeStation,
             courtName: found.courtName,
@@ -107,24 +173,78 @@ export default function CaseFormScreen() {
       try {
         const parsed = JSON.parse(prefill) as Partial<CaseFormValues>;
         reset({
-          caseNumber: parsed.caseNumber ?? '',
-          caseType: parsed.caseType || 'সি আর',
-          policeStation: parsed.policeStation ?? '',
-          courtName: parsed.courtName ?? '',
-          partyName: parsed.partyName ?? '',
-          oppositePartyName: parsed.oppositePartyName ?? '',
-          sectionsAndAct: parsed.sectionsAndAct ?? '',
+          caseNumber: parsed.caseNumber ?? "",
+          caseYear: parsed.caseYear ?? "",
+          caseType: parsed.caseType || "সি আর",
+          policeStation: parsed.policeStation ?? "",
+          courtName: parsed.courtName ?? "",
+          partyName: parsed.partyName ?? "",
+          oppositePartyName: parsed.oppositePartyName ?? "",
+          sectionsAndAct: parsed.sectionsAndAct ?? "",
           filingDate: parsed.filingDate || getTodayIsoDate(),
-          nextHearingDate: parsed.nextHearingDate ?? '',
-          status: parsed.status || 'চলমান',
-          notes: parsed.notes ?? '',
-          clientPhone: parsed.clientPhone ?? '',
+          nextHearingDate: parsed.nextHearingDate ?? "",
+          status: parsed.status || "চলমান",
+          notes: parsed.notes ?? "",
+          clientPhone: parsed.clientPhone ?? "",
         });
       } catch {
         // ignore malformed prefill
       }
     }
   }, [id, prefill, reset]);
+
+  const handleFieldFocus = (
+    field: VoiceTargetField,
+    scrollToBottom = false,
+  ) => {
+    setActiveField(field);
+    setAutoTriggerToken((t) => t + 1);
+    if (scrollToBottom) {
+      setTimeout(() => {
+        scrollRef.current?.scrollToEnd({ animated: true });
+      }, 150);
+    }
+  };
+
+  const handleNextField = () => {
+    const idx = FIELD_ORDER.indexOf(activeField);
+    const nextIdx = (idx + 1) % FIELD_ORDER.length;
+    const nextField = FIELD_ORDER[nextIdx];
+    const nextRef = inputRefs.current[nextField];
+    if (nextRef) {
+      nextRef.focus();
+    } else {
+      // e.g. ThanaAutocomplete doesn't expose raw ref here; still advance activeField
+      handleFieldFocus(
+        nextField,
+        nextField === "notes" || nextField === "clientPhone",
+      );
+    }
+  };
+
+  const handleVoiceTranscript = (text: string, isFinal: boolean) => {
+    if (activeField === "policeStation") {
+      const matched = isFinal
+        ? findClosestOption(text, KISHOREGANJ_THANAS)
+        : null;
+      setValue("policeStation", matched ?? text, {
+        shouldDirty: true,
+        shouldValidate: true,
+      });
+      return;
+    }
+    if (activeField === "courtName") {
+      const matched = isFinal
+        ? findClosestOption(text, KISHOREGANJ_COURTS)
+        : null;
+      setValue("courtName", matched ?? text, {
+        shouldDirty: true,
+        shouldValidate: true,
+      });
+      return;
+    }
+    setValue(activeField, text, { shouldDirty: true, shouldValidate: true });
+  };
 
   const onSubmit = async (values: CaseFormValues) => {
     setSubmitting(true);
@@ -138,42 +258,61 @@ export default function CaseFormScreen() {
       }
     } catch (err) {
       Alert.alert(
-        'ত্রুটি',
-        err instanceof Error ? err.message : 'মামলা সংরক্ষণ করা যায়নি'
+        "ত্রুটি",
+        err instanceof Error ? err.message : "মামলা সংরক্ষণ করা যায়নি",
       );
     } finally {
       setSubmitting(false);
     }
   };
 
-  const handleVoiceTranscript = (text: string) => {
-    setValue(activeField, text, { shouldDirty: true, shouldValidate: true });
-  };
-
   return (
     <KeyboardAvoidingView
-      style={{ flex: 1, backgroundColor: THEME.background }}
-      behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-      keyboardVerticalOffset={Platform.OS === 'ios' ? 90 : 0}
+      style={styles.root}
+      behavior="padding"
+      keyboardVerticalOffset={Platform.OS === "ios" ? 90 : 0}
     >
       <Stack.Screen
         options={{
-          title: isEditing ? 'মামলা সম্পাদনা' : 'নতুন মামলা যোগ করুন',
+          title: isEditing ? "মামলা সম্পাদনা" : "নতুন মামলা যোগ করুন",
         }}
       />
+
       <ScrollView
+        ref={scrollRef}
         style={styles.container}
         contentContainerStyle={[
           styles.content,
-          { paddingBottom: Math.max(insets.bottom, 24) + 36 },
+          {
+            paddingBottom: 96,
+          },
         ]}
         keyboardShouldPersistTaps="handled"
         automaticallyAdjustKeyboardInsets
       >
-        <VoiceInputBar
-          activeFieldLabel={FIELD_LABELS[activeField]}
-          onTranscript={handleVoiceTranscript}
-        />
+        {/* Quick Auto-Voice Toggle */}
+        <Pressable
+          style={[
+            styles.autoVoiceBanner,
+            autoVoiceOnFieldSelect && styles.autoVoiceBannerActive,
+          ]}
+          onPress={() => setAutoVoiceOnFieldSelect(!autoVoiceOnFieldSelect)}
+        >
+          <Ionicons
+            name={autoVoiceOnFieldSelect ? "mic" : "mic-outline"}
+            size={16}
+            color={autoVoiceOnFieldSelect ? "#FFFFFF" : THEME.primary}
+          />
+          <Text
+            style={[
+              styles.autoVoiceText,
+              autoVoiceOnFieldSelect && { color: "#FFFFFF" },
+            ]}
+          >
+            ফিল্ড সিলেক্ট করলে স্বয়ংক্রিয় ভয়েস:{" "}
+            {autoVoiceOnFieldSelect ? "চালু" : "বন্ধ"}
+          </Text>
+        </Pressable>
 
         <Text style={styles.label}>মামলার ধরন *</Text>
         <Controller
@@ -204,25 +343,66 @@ export default function CaseFormScreen() {
           )}
         />
 
-        <Text style={styles.label}>মামলা নম্বর *</Text>
-        <Controller
-          control={control}
-          name="caseNumber"
-          render={({ field: { value, onChange, onBlur } }) => (
-            <TextInput
-              style={styles.input}
-              placeholder="যেমন: ১২৫/২০২৬"
-              placeholderTextColor={THEME.textMuted}
-              value={value}
-              onChangeText={onChange}
-              onFocus={() => setActiveField('caseNumber')}
-              onBlur={onBlur}
+        <View style={styles.rowTwo}>
+          <View style={{ flex: 1.3 }}>
+            <Text style={styles.label}>মামলা নম্বর *</Text>
+            <Controller
+              control={control}
+              name="caseNumber"
+              render={({ field: { value, onChange, onBlur } }) => (
+                <TextInput
+                  ref={(r) => {
+                    inputRefs.current.caseNumber = r;
+                  }}
+                  style={[
+                    styles.input,
+                    activeField === "caseNumber" && styles.inputFocused,
+                  ]}
+                  placeholder="যেমন: ১২৫"
+                  placeholderTextColor={THEME.textMuted}
+                  returnKeyType="next"
+                  onSubmitEditing={handleNextField}
+                  value={value}
+                  onChangeText={onChange}
+                  onFocus={() => handleFieldFocus("caseNumber")}
+                  onBlur={onBlur}
+                />
+              )}
             />
-          )}
-        />
-        {errors.caseNumber && (
-          <Text style={styles.errorText}>{errors.caseNumber.message}</Text>
-        )}
+            {errors.caseNumber && (
+              <Text style={styles.errorText}>{errors.caseNumber.message}</Text>
+            )}
+          </View>
+
+          <View style={{ flex: 1 }}>
+            <Text style={styles.label}>মামলার সাল</Text>
+            <Controller
+              control={control}
+              name="caseYear"
+              render={({ field: { value, onChange, onBlur } }) => (
+                <TextInput
+                  ref={(r) => {
+                    inputRefs.current.caseYear = r;
+                  }}
+                  style={[
+                    styles.input,
+                    activeField === "caseYear" && styles.inputFocused,
+                  ]}
+                  placeholder="যেমন: ২০২৬"
+                  placeholderTextColor={THEME.textMuted}
+                  keyboardType="number-pad"
+                  maxLength={4}
+                  returnKeyType="next"
+                  onSubmitEditing={handleNextField}
+                  value={value}
+                  onChangeText={onChange}
+                  onFocus={() => handleFieldFocus("caseYear")}
+                  onBlur={onBlur}
+                />
+              )}
+            />
+          </View>
+        </View>
 
         <Text style={styles.label}>পক্ষের নাম (বাদী) *</Text>
         <Controller
@@ -230,12 +410,20 @@ export default function CaseFormScreen() {
           name="partyName"
           render={({ field: { value, onChange, onBlur } }) => (
             <TextInput
-              style={styles.input}
-              placeholder="যেমন: আব্দুল করিম"
+              ref={(r) => {
+                inputRefs.current.partyName = r;
+              }}
+              style={[
+                styles.input,
+                activeField === "partyName" && styles.inputFocused,
+              ]}
+              placeholder="বাদীর নাম"
               placeholderTextColor={THEME.textMuted}
+              returnKeyType="next"
+              onSubmitEditing={handleNextField}
               value={value}
               onChangeText={onChange}
-              onFocus={() => setActiveField('partyName')}
+              onFocus={() => handleFieldFocus("partyName")}
               onBlur={onBlur}
             />
           )}
@@ -250,12 +438,20 @@ export default function CaseFormScreen() {
           name="oppositePartyName"
           render={({ field: { value, onChange, onBlur } }) => (
             <TextInput
-              style={styles.input}
-              placeholder="যেমন: রহিম উদ্দিন"
+              ref={(r) => {
+                inputRefs.current.oppositePartyName = r;
+              }}
+              style={[
+                styles.input,
+                activeField === "oppositePartyName" && styles.inputFocused,
+              ]}
+              placeholder="বিবাদীর নাম"
               placeholderTextColor={THEME.textMuted}
+              returnKeyType="next"
+              onSubmitEditing={handleNextField}
               value={value}
               onChangeText={onChange}
-              onFocus={() => setActiveField('oppositePartyName')}
+              onFocus={() => handleFieldFocus("oppositePartyName")}
               onBlur={onBlur}
             />
           )}
@@ -267,10 +463,12 @@ export default function CaseFormScreen() {
           name="policeStation"
           render={({ field: { value, onChange, onBlur } }) => (
             <ThanaAutocomplete
-              placeholder="থানা নির্বাচন করুন (যেমন: কিশোরগঞ্জ সদর)"
+              strictSelection
+              focused={activeField === "policeStation"}
+              placeholder="তালিকা থেকে থানা নির্বাচন করুন"
               value={value}
               onChangeText={onChange}
-              onFocus={() => setActiveField('policeStation')}
+              onFocus={() => handleFieldFocus("policeStation")}
               onBlur={onBlur}
             />
           )}
@@ -281,13 +479,14 @@ export default function CaseFormScreen() {
           control={control}
           name="courtName"
           render={({ field: { value, onChange, onBlur } }) => (
-            <TextInput
-              style={styles.input}
-              placeholder="যেমন: সিনিয়র জুডিসিয়াল ম্যাজিস্ট্রেট আদালত"
-              placeholderTextColor={THEME.textMuted}
+            <ThanaAutocomplete
+              strictSelection
+              focused={activeField === "courtName"}
+              options={KISHOREGANJ_COURTS}
+              placeholder="তালিকা থেকে আদালত নির্বাচন করুন"
               value={value}
               onChangeText={onChange}
-              onFocus={() => setActiveField('courtName')}
+              onFocus={() => handleFieldFocus("courtName")}
               onBlur={onBlur}
             />
           )}
@@ -299,34 +498,44 @@ export default function CaseFormScreen() {
           name="sectionsAndAct"
           render={({ field: { value, onChange, onBlur } }) => (
             <TextInput
-              style={styles.input}
+              ref={(r) => {
+                inputRefs.current.sectionsAndAct = r;
+              }}
+              style={[
+                styles.input,
+                activeField === "sectionsAndAct" && styles.inputFocused,
+              ]}
               placeholder="যেমন: দণ্ডবিধি ৪০৬/৪২০ ধারা"
               placeholderTextColor={THEME.textMuted}
+              returnKeyType="next"
+              onSubmitEditing={handleNextField}
               value={value}
               onChangeText={onChange}
-              onFocus={() => setActiveField('sectionsAndAct')}
+              onFocus={() => handleFieldFocus("sectionsAndAct")}
               onBlur={onBlur}
             />
           )}
         />
 
+        {/* Calendar Date Pickers */}
         <View style={styles.rowTwo}>
           <View style={{ flex: 1 }}>
-            <Text style={styles.label}>দায়েরের তারিখ</Text>
-            <Controller
-              control={control}
-              name="filingDate"
-              render={({ field: { value, onChange, onBlur } }) => (
-                <TextInput
-                  style={styles.input}
-                  placeholder="YYYY-MM-DD"
-                  placeholderTextColor={THEME.textMuted}
-                  value={value}
-                  onChangeText={onChange}
-                  onBlur={onBlur}
-                />
-              )}
-            />
+            <Text style={styles.label}>পূর্ববর্তী তারিখ</Text>
+            <Pressable
+              style={styles.dateBtn}
+              onPress={() => setDatePickerTarget("filingDate")}
+            >
+              <Ionicons
+                name="calendar-outline"
+                size={16}
+                color={THEME.primary}
+              />
+              <Text style={styles.dateBtnText} numberOfLines={1}>
+                {filingDateVal
+                  ? formatBanglaDate(filingDateVal)
+                  : "তারিখ বাছাই করুন"}
+              </Text>
+            </Pressable>
             {errors.filingDate && (
               <Text style={styles.errorText}>{errors.filingDate.message}</Text>
             )}
@@ -334,20 +543,21 @@ export default function CaseFormScreen() {
 
           <View style={{ flex: 1 }}>
             <Text style={styles.label}>পরবর্তী শুনানির তারিখ</Text>
-            <Controller
-              control={control}
-              name="nextHearingDate"
-              render={({ field: { value, onChange, onBlur } }) => (
-                <TextInput
-                  style={styles.input}
-                  placeholder="YYYY-MM-DD"
-                  placeholderTextColor={THEME.textMuted}
-                  value={value}
-                  onChangeText={onChange}
-                  onBlur={onBlur}
-                />
-              )}
-            />
+            <Pressable
+              style={styles.dateBtn}
+              onPress={() => setDatePickerTarget("nextHearingDate")}
+            >
+              <Ionicons
+                name="calendar-outline"
+                size={16}
+                color={THEME.primary}
+              />
+              <Text style={styles.dateBtnText} numberOfLines={1}>
+                {nextHearingDateVal
+                  ? formatBanglaDate(nextHearingDateVal)
+                  : "তারিখ বাছাই করুন"}
+              </Text>
+            </Pressable>
             {errors.nextHearingDate && (
               <Text style={styles.errorText}>
                 {errors.nextHearingDate.message}
@@ -356,34 +566,57 @@ export default function CaseFormScreen() {
           </View>
         </View>
 
-        <Text style={styles.label}>মামলার অবস্থা</Text>
+        <Text style={styles.label}>মামলার অবস্থা *</Text>
         <Controller
           control={control}
           name="status"
-          render={({ field: { value, onChange } }) => (
-            <View style={styles.chipWrap}>
-              {CASE_STATUSES.map((st) => {
-                const selected = value === st;
-                return (
-                  <Pressable
-                    key={st}
-                    onPress={() => onChange(st)}
-                    style={[styles.chip, selected && styles.chipSelected]}
-                  >
-                    <Text
-                      style={[
-                        styles.chipText,
-                        selected && styles.chipTextSelected,
-                      ]}
+          render={({ field: { value, onChange, onBlur } }) => (
+            <View>
+              <TextInput
+                ref={(r) => {
+                  inputRefs.current.status = r;
+                }}
+                style={[
+                  styles.input,
+                  { marginBottom: 8 },
+                  activeField === "status" && styles.inputFocused,
+                ]}
+                placeholder="যেমন: চলমান, চার্জশিট, সাক্ষ্য, বা যেকোনো অবস্থা লিখুন"
+                placeholderTextColor={THEME.textMuted}
+                returnKeyType="next"
+                onSubmitEditing={handleNextField}
+                value={value}
+                onChangeText={onChange}
+                onFocus={() => handleFieldFocus("status")}
+                onBlur={onBlur}
+              />
+              <View style={styles.chipWrap}>
+                {CASE_STATUSES.map((st) => {
+                  const selected = value === st;
+                  return (
+                    <Pressable
+                      key={st}
+                      onPress={() => onChange(st)}
+                      style={[styles.chip, selected && styles.chipSelected]}
                     >
-                      {st}
-                    </Text>
-                  </Pressable>
-                );
-              })}
+                      <Text
+                        style={[
+                          styles.chipText,
+                          selected && styles.chipTextSelected,
+                        ]}
+                      >
+                        {st}
+                      </Text>
+                    </Pressable>
+                  );
+                })}
+              </View>
             </View>
           )}
         />
+        {errors.status && (
+          <Text style={styles.errorText}>{errors.status.message}</Text>
+        )}
 
         <Text style={styles.label}>মক্কেলের মোবাইল নম্বর</Text>
         <Controller
@@ -391,13 +624,21 @@ export default function CaseFormScreen() {
           name="clientPhone"
           render={({ field: { value, onChange, onBlur } }) => (
             <TextInput
-              style={styles.input}
+              ref={(r) => {
+                inputRefs.current.clientPhone = r;
+              }}
+              style={[
+                styles.input,
+                activeField === "clientPhone" && styles.inputFocused,
+              ]}
               placeholder="01XXXXXXXXX"
               placeholderTextColor={THEME.textMuted}
               keyboardType="phone-pad"
+              returnKeyType="next"
+              onSubmitEditing={handleNextField}
               value={value}
               onChangeText={onChange}
-              onFocus={() => setActiveField('clientPhone')}
+              onFocus={() => handleFieldFocus("clientPhone", true)}
               onBlur={onBlur}
             />
           )}
@@ -409,14 +650,21 @@ export default function CaseFormScreen() {
           name="notes"
           render={({ field: { value, onChange, onBlur } }) => (
             <TextInput
-              style={[styles.input, styles.textArea]}
+              ref={(r) => {
+                inputRefs.current.notes = r;
+              }}
+              style={[
+                styles.input,
+                styles.textArea,
+                activeField === "notes" && styles.inputFocused,
+              ]}
               placeholder="মামলার সংক্ষিপ্ত বিবরণ বা করণীয় লিখুন..."
               placeholderTextColor={THEME.textMuted}
               multiline
               numberOfLines={4}
               value={value}
               onChangeText={onChange}
-              onFocus={() => setActiveField('notes')}
+              onFocus={() => handleFieldFocus("notes", true)}
               onBlur={onBlur}
             />
           )}
@@ -429,29 +677,79 @@ export default function CaseFormScreen() {
         >
           <Text style={styles.submitBtnText}>
             {submitting
-              ? 'সংরক্ষণ হচ্ছে...'
+              ? "সংরক্ষণ হচ্ছে..."
               : isEditing
-                ? 'পরিবর্তন সংরক্ষণ করুন'
-                : 'মামলা সংরক্ষণ করুন'}
+                ? "পরিবর্তন সংরক্ষণ করুন"
+                : "মামলা সংরক্ষণ করুন"}
           </Text>
         </Pressable>
       </ScrollView>
+
+      <FloatingVoiceControl
+        activeFieldLabel={FIELD_LABELS[activeField]}
+        autoTriggerToken={autoTriggerToken}
+        keyboardHeight={keyboardHeight}
+        onTranscript={handleVoiceTranscript}
+        onNextField={handleNextField}
+      />
+
+      <BanglaDatePickerModal
+        visible={datePickerTarget !== null}
+        title={
+          datePickerTarget === "filingDate"
+            ? "পূর্ববর্তী তারিখ বাছাই"
+            : "পরবর্তী শুনানির তারিখ বাছাই"
+        }
+        value={
+          datePickerTarget === "filingDate" ? filingDateVal : nextHearingDateVal
+        }
+        onSelect={(iso) => {
+          if (datePickerTarget) {
+            setValue(datePickerTarget, iso, {
+              shouldDirty: true,
+              shouldValidate: true,
+            });
+          }
+        }}
+        onClose={() => setDatePickerTarget(null)}
+      />
     </KeyboardAvoidingView>
   );
 }
 
 const styles = StyleSheet.create({
+  root: {
+    flex: 1,
+    backgroundColor: THEME.background,
+  },
   container: {
     flex: 1,
     backgroundColor: THEME.background,
   },
   content: {
     padding: 16,
-    paddingBottom: 40,
+  },
+  autoVoiceBanner: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    backgroundColor: THEME.primaryLight,
+    paddingHorizontal: 12,
+    paddingVertical: 9,
+    borderRadius: 10,
+    marginBottom: 8,
+  },
+  autoVoiceBannerActive: {
+    backgroundColor: THEME.primary,
+  },
+  autoVoiceText: {
+    fontSize: 12,
+    fontWeight: "700",
+    color: THEME.primary,
   },
   label: {
     fontSize: 13,
-    fontWeight: '700',
+    fontWeight: "700",
     color: THEME.textSecondary,
     marginBottom: 6,
     marginTop: 10,
@@ -466,17 +764,70 @@ const styles = StyleSheet.create({
     fontSize: 14,
     color: THEME.text,
   },
+  inputFocused: {
+    borderColor: THEME.primary,
+    borderWidth: 1.5,
+  },
   textArea: {
-    minHeight: 90,
-    textAlignVertical: 'top',
+    minHeight: 96,
+    textAlignVertical: "top",
   },
   rowTwo: {
-    flexDirection: 'row',
+    flexDirection: "row",
     gap: 10,
   },
+  dateBtn: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    backgroundColor: THEME.surface,
+    borderWidth: 1,
+    borderColor: THEME.border,
+    borderRadius: 10,
+    paddingHorizontal: 10,
+    paddingVertical: 11,
+  },
+  dateBtnText: {
+    fontSize: 13,
+    color: THEME.text,
+    fontWeight: "600",
+    flex: 1,
+  },
+  timeInputRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+  },
+  timePickerBtn: {
+    width: 44,
+    height: 44,
+    borderRadius: 10,
+    backgroundColor: THEME.surface,
+    borderWidth: 1,
+    borderColor: THEME.primary,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  quickTimeRow: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    gap: 6,
+    marginTop: 6,
+  },
+  quickTimeChip: {
+    backgroundColor: THEME.surfaceAlt,
+    paddingHorizontal: 9,
+    paddingVertical: 5,
+    borderRadius: 12,
+  },
+  quickTimeText: {
+    fontSize: 11,
+    fontWeight: "600",
+    color: THEME.primary,
+  },
   chipWrap: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
+    flexDirection: "row",
+    flexWrap: "wrap",
     gap: 8,
     marginBottom: 4,
   },
@@ -494,11 +845,11 @@ const styles = StyleSheet.create({
   },
   chipText: {
     fontSize: 12,
-    fontWeight: '600',
+    fontWeight: "600",
     color: THEME.textSecondary,
   },
   chipTextSelected: {
-    color: '#FFFFFF',
+    color: "#FFFFFF",
   },
   errorText: {
     color: THEME.danger,
@@ -509,12 +860,12 @@ const styles = StyleSheet.create({
     backgroundColor: THEME.primary,
     borderRadius: 12,
     paddingVertical: 14,
-    alignItems: 'center',
+    alignItems: "center",
     marginTop: 22,
   },
   submitBtnText: {
-    color: '#FFFFFF',
+    color: "#FFFFFF",
     fontSize: 15,
-    fontWeight: '700',
+    fontWeight: "700",
   },
 });

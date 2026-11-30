@@ -23,8 +23,14 @@ import {
   getOfflineSpeechEngine,
   SpeechAvailability,
 } from '../../src/services/speech/speechService';
+import {
+  deleteOwnAccount,
+  updateAccountName,
+  updateAccountPassword,
+} from '../../src/services/supabase/authService';
 import { useAuthStore } from '../../src/store/useAuthStore';
 import { useCaseStore } from '../../src/store/useCaseStore';
+import { usePreferencesStore } from '../../src/store/usePreferencesStore';
 import { toBanglaDigits } from '../../src/utils/bangla';
 
 export default function SettingsScreen() {
@@ -38,6 +44,12 @@ export default function SettingsScreen() {
   } = useCaseStore();
   const { user, quickLockMethod, setQuickLockMethodState, signOut } =
     useAuthStore();
+  const {
+    voiceButtonSide,
+    autoVoiceOnFieldSelect,
+    setVoiceButtonSide,
+    setAutoVoiceOnFieldSelect,
+  } = usePreferencesStore();
 
   const [speechStatus, setSpeechStatus] = useState<SpeechAvailability | null>(
     null
@@ -47,6 +59,15 @@ export default function SettingsScreen() {
   const [showPinSetup, setShowPinSetup] = useState(false);
   const [newPin, setNewPin] = useState('');
   const [lockMsg, setLockMsg] = useState<string | null>(null);
+
+  const [showProfileEdit, setShowProfileEdit] = useState(false);
+  const [editName, setEditName] = useState(
+    String(user?.user_metadata?.full_name ?? '')
+  );
+  const [editPassword, setEditPassword] = useState('');
+  const [editConfirmPassword, setEditConfirmPassword] = useState('');
+  const [profileMsg, setProfileMsg] = useState<string | null>(null);
+  const [savingProfile, setSavingProfile] = useState(false);
 
   useEffect(() => {
     Promise.all([
@@ -82,6 +103,53 @@ export default function SettingsScreen() {
       setQuickLockMethodState('biometric');
       setShowPinSetup(false);
     }
+  };
+
+  const handleUpdateName = async () => {
+    setSavingProfile(true);
+    setProfileMsg(null);
+    const res = await updateAccountName(editName);
+    setSavingProfile(false);
+    setProfileMsg(res.messageBn);
+  };
+
+  const handleUpdatePassword = async () => {
+    if (editPassword !== editConfirmPassword) {
+      setProfileMsg('নতুন পাসওয়ার্ড এবং নিশ্চিত পাসওয়ার্ড মিলছে না।');
+      return;
+    }
+    setSavingProfile(true);
+    setProfileMsg(null);
+    const res = await updateAccountPassword(editPassword);
+    setSavingProfile(false);
+    setProfileMsg(res.messageBn);
+    if (res.success) {
+      setEditPassword('');
+      setEditConfirmPassword('');
+    }
+  };
+
+  const handleDeleteAccount = () => {
+    Alert.alert(
+      'অ্যাকাউন্ট স্থায়ীভাবে মুছুন',
+      'আপনার অ্যাকাউন্ট এবং ক্লাউড ও ডিভাইসের সব মামলা স্থায়ীভাবে মুছে যাবে। আপনি কি নিশ্চিত?',
+      [
+        { text: 'বাতিল', style: 'cancel' },
+        {
+          text: 'অ্যাকাউন্ট মুছুন',
+          style: 'destructive',
+          onPress: async () => {
+            const res = await deleteOwnAccount();
+            if (res.success) {
+              await clearAllData();
+              await signOut();
+            } else {
+              Alert.alert('ত্রুটি', res.messageBn);
+            }
+          },
+        },
+      ]
+    );
   };
 
   const handleClearAll = () => {
@@ -122,7 +190,12 @@ export default function SettingsScreen() {
 
           {user && (
             <View style={styles.infoList}>
-              <Text style={styles.loggedInText}>
+              {!!user.user_metadata?.full_name && (
+                <Text style={styles.loggedInText}>
+                  {String(user.user_metadata.full_name)}
+                </Text>
+              )}
+              <Text style={styles.bodyText}>
                 {user.email}
                 {user.user_metadata?.phone
                   ? ` • ${String(user.user_metadata.phone)}`
@@ -164,6 +237,86 @@ export default function SettingsScreen() {
 
           {!!lastSyncMessage && (
             <Text style={styles.syncMsg}>{lastSyncMessage}</Text>
+          )}
+
+          {user && (
+            <View style={{ marginTop: 10 }}>
+              <Pressable
+                style={styles.secondaryBtn}
+                onPress={() => {
+                  setShowProfileEdit((prev) => !prev);
+                  setProfileMsg(null);
+                }}
+              >
+                <Text style={styles.secondaryBtnText}>
+                  {showProfileEdit
+                    ? 'প্রোফাইল সম্পাদনা বন্ধ করুন'
+                    : 'নাম ও পাসওয়ার্ড পরিবর্তন করুন'}
+                </Text>
+              </Pressable>
+
+              {showProfileEdit && (
+                <View style={styles.profileEditBox}>
+                  <Text style={styles.fieldMiniLabel}>নাম পরিবর্তন</Text>
+                  <TextInput
+                    style={styles.pinInput}
+                    placeholder="আপনার নাম লিখুন"
+                    placeholderTextColor={THEME.textMuted}
+                    value={editName}
+                    onChangeText={setEditName}
+                  />
+                  <Pressable
+                    style={[styles.actionBtn, savingProfile && { opacity: 0.6 }]}
+                    disabled={savingProfile}
+                    onPress={handleUpdateName}
+                  >
+                    <Text style={styles.actionBtnText}>নাম সংরক্ষণ করুন</Text>
+                  </Pressable>
+
+                  <Text style={[styles.fieldMiniLabel, { marginTop: 14 }]}>
+                    নতুন পাসওয়ার্ড
+                  </Text>
+                  <TextInput
+                    style={styles.pinInput}
+                    placeholder="কমপক্ষে ৬ অক্ষর"
+                    placeholderTextColor={THEME.textMuted}
+                    secureTextEntry
+                    value={editPassword}
+                    onChangeText={setEditPassword}
+                  />
+                  <TextInput
+                    style={[styles.pinInput, { marginTop: 8 }]}
+                    placeholder="নতুন পাসওয়ার্ড নিশ্চিত করুন"
+                    placeholderTextColor={THEME.textMuted}
+                    secureTextEntry
+                    value={editConfirmPassword}
+                    onChangeText={setEditConfirmPassword}
+                  />
+                  <Pressable
+                    style={[styles.actionBtn, savingProfile && { opacity: 0.6 }]}
+                    disabled={savingProfile}
+                    onPress={handleUpdatePassword}
+                  >
+                    <Text style={styles.actionBtnText}>
+                      পাসওয়ার্ড পরিবর্তন করুন
+                    </Text>
+                  </Pressable>
+
+                  {!!profileMsg && (
+                    <Text style={styles.syncMsg}>{profileMsg}</Text>
+                  )}
+
+                  <Pressable
+                    style={styles.dangerBtn}
+                    onPress={handleDeleteAccount}
+                  >
+                    <Text style={styles.dangerBtnText}>
+                      অ্যাকাউন্ট স্থায়ীভাবে মুছুন
+                    </Text>
+                  </Pressable>
+                </View>
+              )}
+            </View>
           )}
         </View>
 
@@ -260,6 +413,87 @@ export default function SettingsScreen() {
           )}
 
           {!!lockMsg && <Text style={styles.syncMsg}>{lockMsg}</Text>}
+        </View>
+
+        {/* Voice & Entry Preferences */}
+        <View style={styles.card}>
+          <View style={styles.cardHeader}>
+            <Ionicons name="mic-outline" size={20} color={THEME.primary} />
+            <Text style={styles.cardTitle}>ভয়েস ও এন্ট্রি সেটিংস</Text>
+          </View>
+          <Text style={styles.bodyText}>ভাসমান ভয়েস বাটনের অবস্থান:</Text>
+          <View style={styles.lockChipsRow}>
+            <Pressable
+              style={[
+                styles.lockChip,
+                voiceButtonSide === 'left' && styles.lockChipActive,
+              ]}
+              onPress={() => setVoiceButtonSide('left')}
+            >
+              <Text
+                style={[
+                  styles.lockChipText,
+                  voiceButtonSide === 'left' && styles.lockChipTextActive,
+                ]}
+              >
+                বাম পাশে (Left)
+              </Text>
+            </Pressable>
+            <Pressable
+              style={[
+                styles.lockChip,
+                voiceButtonSide === 'right' && styles.lockChipActive,
+              ]}
+              onPress={() => setVoiceButtonSide('right')}
+            >
+              <Text
+                style={[
+                  styles.lockChipText,
+                  voiceButtonSide === 'right' && styles.lockChipTextActive,
+                ]}
+              >
+                ডান পাশে (Right)
+              </Text>
+            </Pressable>
+          </View>
+
+          <Text style={[styles.bodyText, { marginTop: 12 }]}>
+            ফিল্ড সিলেক্ট করলেই স্বয়ংক্রিয় ভয়েস:
+          </Text>
+          <View style={styles.lockChipsRow}>
+            <Pressable
+              style={[
+                styles.lockChip,
+                autoVoiceOnFieldSelect && styles.lockChipActive,
+              ]}
+              onPress={() => setAutoVoiceOnFieldSelect(true)}
+            >
+              <Text
+                style={[
+                  styles.lockChipText,
+                  autoVoiceOnFieldSelect && styles.lockChipTextActive,
+                ]}
+              >
+                চালু
+              </Text>
+            </Pressable>
+            <Pressable
+              style={[
+                styles.lockChip,
+                !autoVoiceOnFieldSelect && styles.lockChipActive,
+              ]}
+              onPress={() => setAutoVoiceOnFieldSelect(false)}
+            >
+              <Text
+                style={[
+                  styles.lockChipText,
+                  !autoVoiceOnFieldSelect && styles.lockChipTextActive,
+                ]}
+              >
+                বন্ধ
+              </Text>
+            </Pressable>
+          </View>
         </View>
 
         {/* Voice & Offline Privacy */}
@@ -442,6 +676,18 @@ const styles = StyleSheet.create({
   },
   pinSetupBox: {
     marginTop: 10,
+  },
+  profileEditBox: {
+    marginTop: 12,
+    paddingTop: 12,
+    borderTopWidth: 1,
+    borderTopColor: THEME.surfaceAlt,
+  },
+  fieldMiniLabel: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: THEME.textSecondary,
+    marginBottom: 6,
   },
   pinInput: {
     backgroundColor: THEME.surfaceAlt,

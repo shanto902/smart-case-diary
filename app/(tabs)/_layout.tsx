@@ -11,6 +11,7 @@ export default function TabLayout() {
   return (
     <Tabs
       screenOptions={{
+        tabBarHideOnKeyboard: true,
         tabBarActiveTintColor: THEME.primary,
         tabBarInactiveTintColor: THEME.textMuted,
         tabBarStyle: {

@@ -146,6 +146,9 @@ export default function CaseDetailScreen() {
 
         <Text style={styles.caseTitle}>
           মামলা নম্বর: {toBanglaDigits(selectedCase.caseNumber)}
+          {selectedCase.caseYear
+            ? ` / ${toBanglaDigits(selectedCase.caseYear)}`
+            : ''}
         </Text>
         <Text style={styles.partiesText}>
           {selectedCase.partyName} বনাম{' '}
@@ -154,6 +157,14 @@ export default function CaseDetailScreen() {
 
         <View style={styles.divider} />
 
+        <DetailRow
+          label="মামলার সাল"
+          value={
+            selectedCase.caseYear
+              ? toBanglaDigits(selectedCase.caseYear)
+              : 'উল্লেখ নেই'
+          }
+        />
         <DetailRow label="থানার নাম" value={selectedCase.policeStation} />
         <DetailRow label="আদালতের নাম" value={selectedCase.courtName} />
         <DetailRow
@@ -161,7 +172,7 @@ export default function CaseDetailScreen() {
           value={selectedCase.sectionsAndAct}
         />
         <DetailRow
-          label="দায়েরের তারিখ"
+          label="পূর্ববর্তী তারিখ"
           value={formatBanglaDate(selectedCase.filingDate)}
         />
         <DetailRow
