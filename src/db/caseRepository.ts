@@ -25,6 +25,7 @@ interface CaseRow {
   court_name: string;
   party_name: string;
   opposite_party_name: string;
+  represented_side: string;
   sections_and_act: string;
   filing_date: string;
   next_hearing_date: string;
@@ -58,6 +59,7 @@ function mapCaseRow(row: CaseRow): LegalCase {
     courtName: row.court_name,
     partyName: row.party_name,
     oppositePartyName: row.opposite_party_name,
+    representedSide: row.represented_side ?? "বাদী পক্ষ",
     sectionsAndAct: row.sections_and_act,
     filingDate: row.filing_date,
     nextHearingDate: row.next_hearing_date,
@@ -114,10 +116,10 @@ export async function createCase(input: LegalCaseInput): Promise<LegalCase> {
     await db.runAsync(
       `INSERT INTO cases (
         id, case_number, case_number_normalized, case_year, case_type, police_station,
-        court_name, party_name, opposite_party_name, sections_and_act,
+        court_name, party_name, opposite_party_name, represented_side, sections_and_act,
         filing_date, next_hearing_date, next_hearing_time, status, notes, client_phone,
         created_at, updated_at, sync_status
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [
         id,
         input.caseNumber.trim(),
@@ -128,6 +130,7 @@ export async function createCase(input: LegalCaseInput): Promise<LegalCase> {
         input.courtName.trim(),
         input.partyName.trim(),
         input.oppositePartyName.trim(),
+        (input.representedSide ?? "বাদী পক্ষ").trim(),
         input.sectionsAndAct.trim(),
         input.filingDate.trim(),
         input.nextHearingDate.trim(),
@@ -185,6 +188,7 @@ export async function updateCase(
         court_name = ?,
         party_name = ?,
         opposite_party_name = ?,
+        represented_side = ?,
         sections_and_act = ?,
         filing_date = ?,
         next_hearing_date = ?,
@@ -204,6 +208,7 @@ export async function updateCase(
         input.courtName.trim(),
         input.partyName.trim(),
         input.oppositePartyName.trim(),
+        (input.representedSide ?? "বাদী পক্ষ").trim(),
         input.sectionsAndAct.trim(),
         input.filingDate.trim(),
         input.nextHearingDate.trim(),
@@ -372,10 +377,10 @@ export async function getDashboardStats(): Promise<DashboardStats> {
   }>(
     `SELECT
       COUNT(*) AS total_cases,
-      SUM(CASE WHEN status != 'নিষ্পত্তি' THEN 1 ELSE 0 END) AS active_cases,
-      SUM(CASE WHEN next_hearing_date = ? AND status != 'নিষ্পত্তি' THEN 1 ELSE 0 END) AS today_hearings,
-      SUM(CASE WHEN next_hearing_date >= ? AND next_hearing_date <= ? AND status != 'নিষ্পত্তি' THEN 1 ELSE 0 END) AS upcoming_hearings,
-      SUM(CASE WHEN status = 'নিষ্পত্তি' THEN 1 ELSE 0 END) AS disposed_cases
+      SUM(CASE WHEN status NOT IN ('রায়', 'নিষ্পত্তি') THEN 1 ELSE 0 END) AS active_cases,
+      SUM(CASE WHEN next_hearing_date = ? AND status NOT IN ('রায়', 'নিষ্পত্তি') THEN 1 ELSE 0 END) AS today_hearings,
+      SUM(CASE WHEN next_hearing_date >= ? AND next_hearing_date <= ? AND status NOT IN ('রায়', 'নিষ্পত্তি') THEN 1 ELSE 0 END) AS upcoming_hearings,
+      SUM(CASE WHEN status IN ('রায়', 'নিষ্পত্তি') THEN 1 ELSE 0 END) AS disposed_cases
     FROM cases`,
     [today, today, nextWeek],
   );
@@ -394,7 +399,7 @@ export async function getUpcomingHearings(limit = 5): Promise<LegalCase[]> {
   const today = getTodayIsoDate();
   const rows = await db.getAllAsync<CaseRow>(
     `SELECT * FROM cases
-     WHERE next_hearing_date >= ? AND status != 'নিষ্পত্তি'
+     WHERE next_hearing_date >= ? AND status NOT IN ('রায়', 'নিষ্পত্তি')
      ORDER BY next_hearing_date ASC
      LIMIT ?`,
     [today, limit],

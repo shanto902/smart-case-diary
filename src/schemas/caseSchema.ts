@@ -15,11 +15,21 @@ export const CASE_TYPES: CaseType[] = [
 ];
 
 export const CASE_STATUSES: CaseStatus[] = [
-  'চলমান',
-  'শুনানির অপেক্ষায়',
-  'রায়ের অপেক্ষায়',
-  'স্থগিত',
-  'নিষ্পত্তি',
+  'তদন্ত',
+  'সমন',
+  'ওয়ারেন্ট',
+  'পত্রিকা বিজ্ঞপ্তি',
+  'উপস্থিতি',
+  'বদলী',
+  'চার্জ',
+  'সাক্ষী',
+  'যুক্তিতর্ক',
+  'রায়',
+  '৩৪২',
+  'ক্রি: মিসকেইস',
+  'ক্রি: রিভিশন',
+  'এডমিশন',
+  'অন্যান্য',
 ];
 
 export const ACTIVITY_TYPES: ActivityType[] = [
@@ -65,10 +75,11 @@ export const caseFormSchema = z.object({
     .trim()
     .min(1, 'পক্ষের নাম আবশ্যক'),
   oppositePartyName: z.string().trim().default(''),
+  representedSide: z.string().trim().default('বাদী পক্ষ'),
   sectionsAndAct: z.string().trim().default(''),
   filingDate: isoDateOrEmpty,
   nextHearingDate: isoDateOrEmpty,
-  status: z.string().trim().min(1, 'মামলার অবস্থা আবশ্যক').default('চলমান'),
+  status: z.string().trim().min(1, 'মামলার অবস্থা আবশ্যক').default('তদন্ত'),
   notes: z.string().trim().default(''),
   clientPhone: z.string().trim().default(''),
 });

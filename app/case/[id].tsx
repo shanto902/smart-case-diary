@@ -165,6 +165,10 @@ export default function CaseDetailScreen() {
               : 'উল্লেখ নেই'
           }
         />
+        <DetailRow
+          label="আপনার পক্ষ"
+          value={selectedCase.representedSide || 'বাদী পক্ষ'}
+        />
         <DetailRow label="থানার নাম" value={selectedCase.policeStation} />
         <DetailRow label="আদালতের নাম" value={selectedCase.courtName} />
         <DetailRow

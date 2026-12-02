@@ -118,10 +118,11 @@ export default function CaseFormScreen() {
       courtName: "",
       partyName: "",
       oppositePartyName: "",
+      representedSide: "বাদী পক্ষ",
       sectionsAndAct: "",
       filingDate: getTodayIsoDate(),
       nextHearingDate: "",
-      status: "চলমান",
+      status: "তদন্ত",
       notes: "",
       clientPhone: "",
     },
@@ -160,6 +161,7 @@ export default function CaseFormScreen() {
             courtName: found.courtName,
             partyName: found.partyName,
             oppositePartyName: found.oppositePartyName,
+            representedSide: found.representedSide ?? "বাদী পক্ষ",
             sectionsAndAct: found.sectionsAndAct,
             filingDate: found.filingDate,
             nextHearingDate: found.nextHearingDate,
@@ -180,10 +182,11 @@ export default function CaseFormScreen() {
           courtName: parsed.courtName ?? "",
           partyName: parsed.partyName ?? "",
           oppositePartyName: parsed.oppositePartyName ?? "",
+          representedSide: parsed.representedSide ?? "বাদী পক্ষ",
           sectionsAndAct: parsed.sectionsAndAct ?? "",
           filingDate: parsed.filingDate || getTodayIsoDate(),
           nextHearingDate: parsed.nextHearingDate ?? "",
-          status: parsed.status || "চলমান",
+          status: parsed.status || "তদন্ত",
           notes: parsed.notes ?? "",
           clientPhone: parsed.clientPhone ?? "",
         });
@@ -404,6 +407,44 @@ export default function CaseFormScreen() {
           </View>
         </View>
 
+        <Text style={styles.label}>আপনার পক্ষ</Text>
+        <Controller
+          control={control}
+          name="representedSide"
+          render={({ field: { value, onChange } }) => (
+            <View>
+              <View style={styles.chipWrap}>
+                {["বাদী পক্ষ", "বিবাদী পক্ষ"].map((side) => {
+                  const selected = value === side;
+                  return (
+                    <Pressable
+                      key={side}
+                      onPress={() => onChange(side)}
+                      style={[styles.chip, selected && styles.chipSelected]}
+                    >
+                      <Text
+                        style={[
+                          styles.chipText,
+                          selected && styles.chipTextSelected,
+                        ]}
+                      >
+                        {side}
+                      </Text>
+                    </Pressable>
+                  );
+                })}
+              </View>
+              <TextInput
+                style={[styles.input, { marginTop: 4 }]}
+                placeholder="অথবা লিখুন (যেমন: বাদী পক্ষ / বিবাদী পক্ষ / আসামি পক্ষ)"
+                placeholderTextColor={THEME.textMuted}
+                value={value}
+                onChangeText={onChange}
+              />
+            </View>
+          )}
+        />
+
         <Text style={styles.label}>পক্ষের নাম (বাদী) *</Text>
         <Controller
           control={control}
@@ -581,7 +622,7 @@ export default function CaseFormScreen() {
                   { marginBottom: 8 },
                   activeField === "status" && styles.inputFocused,
                 ]}
-                placeholder="যেমন: চলমান, চার্জশিট, সাক্ষ্য, বা যেকোনো অবস্থা লিখুন"
+                placeholder="যেমন: তদন্ত, সমন, চার্জ, সাক্ষী বা যেকোনো অবস্থা লিখুন"
                 placeholderTextColor={THEME.textMuted}
                 returnKeyType="next"
                 onSubmitEditing={handleNextField}

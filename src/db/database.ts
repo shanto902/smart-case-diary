@@ -32,6 +32,7 @@ async function initializeDatabase(): Promise<SQLite.SQLiteDatabase> {
       court_name TEXT NOT NULL DEFAULT '',
       party_name TEXT NOT NULL,
       opposite_party_name TEXT NOT NULL DEFAULT '',
+      represented_side TEXT NOT NULL DEFAULT 'বাদী পক্ষ',
       sections_and_act TEXT NOT NULL DEFAULT '',
       filing_date TEXT NOT NULL DEFAULT '',
       next_hearing_date TEXT NOT NULL DEFAULT '',
@@ -83,6 +84,11 @@ async function initializeDatabase(): Promise<SQLite.SQLiteDatabase> {
   if (!cols.some((c) => c.name === 'case_year')) {
     await db.execAsync(
       "ALTER TABLE cases ADD COLUMN case_year TEXT NOT NULL DEFAULT '';"
+    );
+  }
+  if (!cols.some((c) => c.name === 'represented_side')) {
+    await db.execAsync(
+      "ALTER TABLE cases ADD COLUMN represented_side TEXT NOT NULL DEFAULT 'বাদী পক্ষ';"
     );
   }
 

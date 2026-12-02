@@ -19,6 +19,7 @@ interface LocalCaseRow {
   court_name: string;
   party_name: string;
   opposite_party_name: string;
+  represented_side: string;
   sections_and_act: string;
   filing_date: string;
   next_hearing_date: string;
@@ -125,6 +126,7 @@ async function runSync(): Promise<SyncResult> {
         court_name: c.court_name,
         party_name: c.party_name,
         opposite_party_name: c.opposite_party_name,
+        represented_side: c.represented_side ?? 'বাদী পক্ষ',
         sections_and_act: c.sections_and_act,
         filing_date: c.filing_date,
         next_hearing_date: c.next_hearing_date,
@@ -204,10 +206,10 @@ async function runSync(): Promise<SyncResult> {
           await db.runAsync(
             `INSERT OR REPLACE INTO cases (
               id, case_number, case_number_normalized, case_year, case_type, police_station,
-              court_name, party_name, opposite_party_name, sections_and_act,
+              court_name, party_name, opposite_party_name, represented_side, sections_and_act,
               filing_date, next_hearing_date, next_hearing_time, status, notes, client_phone,
               created_at, updated_at, sync_status
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'synced')`,
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'synced')`,
             [
               rc.id,
               rc.case_number,
@@ -218,6 +220,7 @@ async function runSync(): Promise<SyncResult> {
               rc.court_name ?? '',
               rc.party_name,
               rc.opposite_party_name ?? '',
+              rc.represented_side ?? 'বাদী পক্ষ',
               rc.sections_and_act ?? '',
               rc.filing_date ?? '',
               rc.next_hearing_date ?? '',

@@ -40,6 +40,18 @@ export function CaseCard({ item, onPress }: CaseCardProps) {
       </Text>
 
       <View style={styles.metaRow}>
+        {!!item.representedSide && (
+          <View style={styles.metaItem}>
+            <Ionicons
+              name="person-outline"
+              size={14}
+              color={THEME.primary}
+            />
+            <Text style={[styles.metaText, { color: THEME.primary, fontWeight: '600' }]}>
+              {item.representedSide}
+            </Text>
+          </View>
+        )}
         {!!item.policeStation && (
           <View style={styles.metaItem}>
             <Ionicons

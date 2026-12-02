@@ -31,6 +31,7 @@ export interface LegalCase {
   courtName: string;
   partyName: string;
   oppositePartyName: string;
+  representedSide?: string;
   sectionsAndAct: string;
   filingDate: string;
   nextHearingDate: string;
@@ -51,6 +52,7 @@ export interface LegalCaseInput {
   courtName: string;
   partyName: string;
   oppositePartyName: string;
+  representedSide?: string;
   sectionsAndAct: string;
   filingDate: string;
   nextHearingDate: string;

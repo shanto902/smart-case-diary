@@ -20,17 +20,25 @@ export const THEME = {
 
 export function getStatusColors(status: string): { bg: string; fg: string } {
   switch (status) {
-    case 'চলমান':
-      return { bg: '#E0F2FE', fg: '#0369A1' };
-    case 'শুনানির অপেক্ষায়':
+    case 'ওয়ারেন্ট':
+      return { bg: '#FEE2E2', fg: '#B91C1C' };
+    case 'তদন্ত':
+    case 'সমন':
+    case 'পত্রিকা বিজ্ঞপ্তি':
       return { bg: '#FEF3C7', fg: '#B45309' };
-    case 'রায়ের অপেক্ষায়':
+    case 'উপস্থিতি':
+    case 'বদলী':
+    case 'চার্জ':
+    case 'এডমিশন':
+      return { bg: '#E0F2FE', fg: '#0369A1' };
+    case 'সাক্ষী':
+    case 'যুক্তিতর্ক':
+    case '৩৪২':
       return { bg: '#F3E8FF', fg: '#7E22CE' };
-    case 'স্থগিত':
-      return { bg: '#F3F4F6', fg: '#4B5563' };
+    case 'রায়':
     case 'নিষ্পত্তি':
       return { bg: '#DCFCE7', fg: '#15803D' };
     default:
-      return { bg: '#F3F4F6', fg: '#374151' };
+      return { bg: '#E6F2F5', fg: '#0F4C5C' };
   }
 }

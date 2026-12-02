@@ -12,6 +12,7 @@ create table if not exists public.cases (
   court_name text not null default '',
   party_name text not null,
   opposite_party_name text not null default '',
+  represented_side text not null default 'বাদী পক্ষ',
   sections_and_act text not null default '',
   filing_date text not null default '',
   next_hearing_date text not null default '',
@@ -122,6 +123,9 @@ alter table public.cases
 
 alter table public.cases
   add column if not exists case_year text not null default '';
+
+alter table public.cases
+  add column if not exists represented_side text not null default 'বাদী পক্ষ';
 
 -- User profiles table (stores Display Name + Phone alongside Email)
 create table if not exists public.profiles (

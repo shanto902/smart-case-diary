@@ -142,7 +142,7 @@ export default function CasesScreen() {
             </Text>
           </Pressable>
 
-          {(['চলমান', 'শুনানির অপেক্ষায়', 'নিষ্পত্তি'] as CaseStatus[]).map(
+          {(['তদন্ত', 'সমন', 'ওয়ারেন্ট', 'চার্জ', 'সাক্ষী', 'রায়'] as CaseStatus[]).map(
             (st) => {
               const active = filters.status === st;
               return (
