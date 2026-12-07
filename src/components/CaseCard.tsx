@@ -8,9 +8,10 @@ import { formatBanglaDate, toBanglaDigits } from '../utils/bangla';
 interface CaseCardProps {
   item: LegalCase;
   onPress: () => void;
+  publicOwnerName?: string;
 }
 
-export function CaseCard({ item, onPress }: CaseCardProps) {
+export function CaseCard({ item, onPress, publicOwnerName }: CaseCardProps) {
   const statusColors = getStatusColors(item.status);
 
   return (
@@ -34,6 +35,17 @@ export function CaseCard({ item, onPress }: CaseCardProps) {
           </Text>
         </View>
       </View>
+
+      {!!publicOwnerName && (
+        <View style={styles.publicRow}>
+          <View style={styles.publicBadge}>
+            <Text style={styles.publicBadgeText}>পাবলিক</Text>
+          </View>
+          <Text style={styles.publicOwner} numberOfLines={1}>
+            {publicOwnerName}
+          </Text>
+        </View>
+      )}
 
       <Text style={styles.partiesText} numberOfLines={1}>
         {item.partyName} বনাম {item.oppositePartyName || 'অজ্ঞাত বিপক্ষ'}
@@ -130,6 +142,29 @@ const styles = StyleSheet.create({
     fontSize: 15,
     fontWeight: '700',
     color: THEME.text,
+  },
+  publicRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    marginBottom: 6,
+  },
+  publicBadge: {
+    backgroundColor: THEME.primaryLight,
+    paddingHorizontal: 8,
+    paddingVertical: 2,
+    borderRadius: 6,
+  },
+  publicBadgeText: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: THEME.primary,
+  },
+  publicOwner: {
+    flex: 1,
+    fontSize: 12,
+    fontWeight: '600',
+    color: THEME.textSecondary,
   },
   statusBadge: {
     paddingHorizontal: 8,

@@ -30,7 +30,7 @@ export default function RootLayout() {
   const initializeCases = useCaseStore((s) => s.initialize);
   const triggerAutoSync = useCaseStore((s) => s.triggerAutoSync);
   const loadPreferences = usePreferencesStore((s) => s.loadPreferences);
-  const { session, authChecked, isLocked, initAuth } = useAuthStore();
+  const { session, user, authChecked, isLocked, initAuth } = useAuthStore();
   const segments = useSegments();
 
   useEffect(() => {
@@ -43,10 +43,10 @@ export default function RootLayout() {
   }, [initAuth, loadPreferences]);
 
   useEffect(() => {
-    if (session && !isLocked) {
-      initializeCases();
+    if (session && user?.id && !isLocked) {
+      void initializeCases(user.id);
     }
-  }, [session, isLocked, initializeCases]);
+  }, [session, user?.id, isLocked, initializeCases]);
 
   useEffect(() => {
     if (!session || isLocked) return;
@@ -113,6 +113,18 @@ export default function RootLayout() {
         <Stack.Screen
           name="case/[id]"
           options={{ title: 'মামলার বিস্তারিত' }}
+        />
+        <Stack.Screen
+          name="public-diaries"
+          options={{ title: 'পাবলিক ডায়েরি' }}
+        />
+        <Stack.Screen
+          name="public-diary/[ownerId]"
+          options={{ title: 'পাবলিক ডায়েরি' }}
+        />
+        <Stack.Screen
+          name="public-case/[id]"
+          options={{ title: 'পাবলিক মামলা' }}
         />
       </Stack>
     </ThemeProvider>

@@ -1,4 +1,5 @@
 import { Ionicons } from '@expo/vector-icons';
+import { router } from 'expo-router';
 import React, { useEffect, useState } from 'react';
 import {
   Alert,
@@ -28,9 +29,18 @@ import {
   updateAccountName,
   updateAccountPassword,
 } from '../../src/services/supabase/authService';
+import { isSupabaseConfigured } from '../../src/services/supabase/client';
+import {
+  getMyDiarySharingSettings,
+  updateMyDiarySharingSettings,
+} from '../../src/services/supabase/diarySharingService';
 import { useAuthStore } from '../../src/store/useAuthStore';
 import { useCaseStore } from '../../src/store/useCaseStore';
 import { usePreferencesStore } from '../../src/store/usePreferencesStore';
+import {
+  DiaryPermission,
+  DiaryVisibility,
+} from '../../src/types/sharing';
 import { toBanglaDigits } from '../../src/utils/bangla';
 
 export default function SettingsScreen() {
@@ -69,6 +79,15 @@ export default function SettingsScreen() {
   const [profileMsg, setProfileMsg] = useState<string | null>(null);
   const [savingProfile, setSavingProfile] = useState(false);
 
+  const [diaryVisibility, setDiaryVisibility] =
+    useState<DiaryVisibility>('private');
+  const [diaryPermission, setDiaryPermission] =
+    useState<DiaryPermission>('read');
+  const [sharingMsg, setSharingMsg] = useState<string | null>(null);
+  const [savingSharing, setSavingSharing] = useState(false);
+  const [loadingSharing, setLoadingSharing] = useState(false);
+  const cloudReady = isSupabaseConfigured() && !!user;
+
   useEffect(() => {
     Promise.all([
       getOfflineSpeechEngine().checkAvailability(),
@@ -78,6 +97,46 @@ export default function SettingsScreen() {
       setBiometricStatus(bio);
     });
   }, []);
+
+  useEffect(() => {
+    if (!cloudReady) return;
+    let cancelled = false;
+    void Promise.resolve().then(async () => {
+      if (cancelled) return;
+      setLoadingSharing(true);
+      const res = await getMyDiarySharingSettings();
+      if (cancelled) return;
+      setDiaryVisibility(res.settings.visibility);
+      setDiaryPermission(res.settings.permission);
+      if (!res.success) {
+        setSharingMsg(res.messageBn);
+      }
+      setLoadingSharing(false);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [cloudReady]);
+
+  const handleSaveSharing = async (
+    visibility: DiaryVisibility,
+    permission: DiaryPermission
+  ) => {
+    if (!cloudReady || savingSharing) return;
+    setSavingSharing(true);
+    setSharingMsg(null);
+    setDiaryVisibility(visibility);
+    setDiaryPermission(visibility === 'private' ? 'read' : permission);
+    const res = await updateMyDiarySharingSettings(
+      visibility,
+      visibility === 'private' ? 'read' : permission
+    );
+    setSharingMsg(res.messageBn);
+    if (res.success && visibility === 'public') {
+      void triggerAutoSync(true);
+    }
+    setSavingSharing(false);
+  };
 
   const handleDisableQuickLock = async () => {
     await setQuickLockNone();
@@ -317,6 +376,133 @@ export default function SettingsScreen() {
                 </View>
               )}
             </View>
+          )}
+        </View>
+
+        {/* Diary Sharing */}
+        <View style={styles.card}>
+          <View style={styles.cardHeader}>
+            <Ionicons name="share-social-outline" size={20} color={THEME.primary} />
+            <Text style={styles.cardTitle}>ডায়েরি শেয়ারিং</Text>
+          </View>
+          <Text style={styles.bodyText}>
+            পাবলিক করলে আপনার সিঙ্ক করা সব মামলা অন্য লগইন করা আইনজীবীরা দেখতে
+            পারবে। অনুমতি দিলে তারা সম্পাদনাও করতে পারবে।
+          </Text>
+
+          {!cloudReady ? (
+            <Text style={styles.mutedText}>
+              শেয়ারিং চালু করতে Supabase কনফিগার ও লগইন প্রয়োজন।
+            </Text>
+          ) : (
+            <>
+              <Text style={[styles.bodyText, { marginTop: 10 }]}>
+                দৃশ্যমানতা:
+              </Text>
+              <View style={styles.lockChipsRow}>
+                <Pressable
+                  style={[
+                    styles.lockChip,
+                    diaryVisibility === 'private' && styles.lockChipActive,
+                    (savingSharing || loadingSharing) && { opacity: 0.6 },
+                  ]}
+                  disabled={savingSharing || loadingSharing}
+                  onPress={() => handleSaveSharing('private', 'read')}
+                >
+                  <Text
+                    style={[
+                      styles.lockChipText,
+                      diaryVisibility === 'private' &&
+                        styles.lockChipTextActive,
+                    ]}
+                  >
+                    প্রাইভেট
+                  </Text>
+                </Pressable>
+                <Pressable
+                  style={[
+                    styles.lockChip,
+                    diaryVisibility === 'public' && styles.lockChipActive,
+                    (savingSharing || loadingSharing) && { opacity: 0.6 },
+                  ]}
+                  disabled={savingSharing || loadingSharing}
+                  onPress={() =>
+                    handleSaveSharing('public', diaryPermission)
+                  }
+                >
+                  <Text
+                    style={[
+                      styles.lockChipText,
+                      diaryVisibility === 'public' &&
+                        styles.lockChipTextActive,
+                    ]}
+                  >
+                    পাবলিক
+                  </Text>
+                </Pressable>
+              </View>
+
+              {diaryVisibility === 'public' && (
+                <>
+                  <Text style={[styles.bodyText, { marginTop: 12 }]}>
+                    অন্যদের অনুমতি:
+                  </Text>
+                  <View style={styles.lockChipsRow}>
+                    <Pressable
+                      style={[
+                        styles.lockChip,
+                        diaryPermission === 'read' && styles.lockChipActive,
+                        (savingSharing || loadingSharing) && { opacity: 0.6 },
+                      ]}
+                      disabled={savingSharing || loadingSharing}
+                      onPress={() => handleSaveSharing('public', 'read')}
+                    >
+                      <Text
+                        style={[
+                          styles.lockChipText,
+                          diaryPermission === 'read' &&
+                            styles.lockChipTextActive,
+                        ]}
+                      >
+                        শুধু পড়া
+                      </Text>
+                    </Pressable>
+                    <Pressable
+                      style={[
+                        styles.lockChip,
+                        diaryPermission === 'edit' && styles.lockChipActive,
+                        (savingSharing || loadingSharing) && { opacity: 0.6 },
+                      ]}
+                      disabled={savingSharing || loadingSharing}
+                      onPress={() => handleSaveSharing('public', 'edit')}
+                    >
+                      <Text
+                        style={[
+                          styles.lockChipText,
+                          diaryPermission === 'edit' &&
+                            styles.lockChipTextActive,
+                        ]}
+                      >
+                        সম্পাদনাযোগ্য
+                      </Text>
+                    </Pressable>
+                  </View>
+                </>
+              )}
+
+              {!!sharingMsg && (
+                <Text style={styles.syncMsg}>{sharingMsg}</Text>
+              )}
+
+              <Pressable
+                style={styles.secondaryBtn}
+                onPress={() => router.push('/public-diaries')}
+              >
+                <Text style={styles.secondaryBtnText}>
+                  পাবলিক ডায়েরি দেখুন
+                </Text>
+              </Pressable>
+            </>
           )}
         </View>
 

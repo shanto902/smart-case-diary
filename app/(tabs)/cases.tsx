@@ -2,6 +2,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { router, useLocalSearchParams } from 'expo-router';
 import React, { useEffect, useRef, useState } from 'react';
 import {
+  Alert,
   FlatList,
   Keyboard,
   Platform,
@@ -14,27 +15,61 @@ import {
 } from 'react-native';
 import { BanglaDatePickerModal } from '../../src/components/BanglaDatePickerModal';
 import { CaseCard } from '../../src/components/CaseCard';
+import { PrintColumnsModal } from '../../src/components/PrintColumnsModal';
 import { ThanaAutocomplete } from '../../src/components/ThanaAutocomplete';
 import { THEME } from '../../src/constants/theme';
 import { useVoiceRecognition } from '../../src/hooks/useVoiceRecognition';
 import { CASE_STATUSES, CASE_TYPES } from '../../src/schemas/caseSchema';
+import {
+  printFilteredCases,
+  PrintCaseRow,
+  PrintColumnSelection,
+} from '../../src/services/print/caseListPrint';
+import { useAuthStore } from '../../src/store/useAuthStore';
 import { useCaseStore } from '../../src/store/useCaseStore';
-import { CaseStatus, CaseType } from '../../src/types/case';
+import {
+  CaseStatus,
+  CaseType,
+  DiaryScopeFilter,
+  LegalCase,
+} from '../../src/types/case';
 import {
   formatBanglaDate,
   getTodayIsoDate,
   toBanglaDigits,
 } from '../../src/utils/bangla';
 
+type ListRow =
+  | { kind: 'local'; key: string; item: LegalCase }
+  | {
+      kind: 'public';
+      key: string;
+      item: LegalCase;
+      ownerId: string;
+      ownerName: string;
+      permission: string;
+    };
+
 export default function CasesScreen() {
   const { focusSearch } = useLocalSearchParams<{ focusSearch?: string }>();
-  const { cases, filters, setFilters, resetFilters, isLoading, refreshAll } =
-    useCaseStore();
+  const {
+    cases,
+    publicCases,
+    filters,
+    setFilters,
+    resetFilters,
+    isLoading,
+    isPublicSearching,
+    refreshAll,
+  } = useCaseStore();
+  const user = useAuthStore((s) => s.user);
   const [showFilters, setShowFilters] = useState(false);
   const [dateTarget, setDateTarget] = useState<'dateFrom' | 'dateTo' | null>(
     null
   );
   const [keyboardHeight, setKeyboardHeight] = useState(0);
+  const [isPrinting, setIsPrinting] = useState(false);
+  const [showPrintModal, setShowPrintModal] = useState(false);
   const searchInputRef = useRef<React.ComponentRef<typeof TextInput> | null>(
     null
   );
@@ -84,12 +119,50 @@ export default function CasesScreen() {
   const isTodayFilter =
     filters.dateFrom === today && filters.dateTo === today;
 
+  const diaryScope: DiaryScopeFilter = filters.diaryScope ?? 'all';
+
   const hasActiveFilter =
     (filters.caseType && filters.caseType !== 'সকল') ||
     (filters.status && filters.status !== 'সকল') ||
     Boolean(filters.policeStation) ||
     Boolean(filters.dateFrom) ||
-    Boolean(filters.dateTo);
+    Boolean(filters.dateTo) ||
+    diaryScope !== 'all';
+
+  const listData: ListRow[] = (() => {
+    const rows: ListRow[] = [];
+    const includeMine = diaryScope === 'all' || diaryScope === 'mine';
+    const includePublic = diaryScope === 'all' || diaryScope === 'public';
+
+    if (includeMine) {
+      for (const item of cases) {
+        rows.push({ kind: 'local', key: `local-${item.id}`, item });
+      }
+    }
+    if (includePublic) {
+      for (const pub of publicCases) {
+        rows.push({
+          kind: 'public',
+          key: `public-${pub.caseItem.id}`,
+          item: pub.caseItem,
+          ownerId: pub.ownerId,
+          ownerName: pub.ownerName,
+          permission: pub.permission,
+        });
+      }
+    }
+
+    // Newest updated first across the unified feed
+    rows.sort((a, b) => {
+      const aTime = a.item.updatedAt || a.item.createdAt || '';
+      const bTime = b.item.updatedAt || b.item.createdAt || '';
+      return bTime.localeCompare(aTime);
+    });
+
+    return rows;
+  })();
+
+  const totalFound = listData.length;
 
   const handleToggleVoiceSearch = async () => {
     if (isListening) {
@@ -99,27 +172,85 @@ export default function CasesScreen() {
     await startListening(locale);
   };
 
+  const openPrintModal = () => {
+    if (listData.length === 0) {
+      Alert.alert(
+        'প্রিন্ট করা যায়নি',
+        'নির্বাচিত ফিল্টারে কোনো মামলা নেই।'
+      );
+      return;
+    }
+    setShowPrintModal(true);
+  };
+
+  const handlePrintWithColumns = async (columns: PrintColumnSelection) => {
+    if (isPrinting) return;
+
+    const rows: PrintCaseRow[] = listData.map((row) =>
+      row.kind === 'public'
+        ? {
+            item: row.item,
+            source: 'public',
+            ownerName: row.ownerName,
+          }
+        : { item: row.item, source: 'local' }
+    );
+
+    const printedByName =
+      String(user?.user_metadata?.full_name ?? '').trim() ||
+      user?.email ||
+      'অজানা ব্যবহারকারী';
+
+    setIsPrinting(true);
+    try {
+      await printFilteredCases({
+        rows,
+        filters,
+        printedByName,
+        printedByEmail: user?.email ?? undefined,
+        columns,
+      });
+      setShowPrintModal(false);
+    } catch (err) {
+      Alert.alert(
+        'প্রিন্ট ব্যর্থ',
+        err instanceof Error ? err.message : 'প্রিন্ট শুরু করা যায়নি।'
+      );
+    } finally {
+      setIsPrinting(false);
+    }
+  };
+
   return (
     <View style={styles.container}>
       {/* Quick Filter Pills at Top */}
       <View style={styles.quickBar}>
         <ScrollView horizontal showsHorizontalScrollIndicator={false}>
-          <Pressable
-            style={[
-              styles.quickChip,
-              !hasActiveFilter && !filters.query && styles.quickChipActive,
-            ]}
-            onPress={resetFilters}
-          >
-            <Text
-              style={[
-                styles.quickChipText,
-                !hasActiveFilter && !filters.query && styles.quickChipTextActive,
-              ]}
-            >
-              সকল
-            </Text>
-          </Pressable>
+          {(
+            [
+              { id: 'all', label: 'সকল' },
+              { id: 'mine', label: 'আমার' },
+              { id: 'public', label: 'পাবলিক' },
+            ] as { id: DiaryScopeFilter; label: string }[]
+          ).map((scope) => {
+            const active = diaryScope === scope.id;
+            return (
+              <Pressable
+                key={scope.id}
+                style={[styles.quickChip, active && styles.quickChipActive]}
+                onPress={() => setFilters({ diaryScope: scope.id })}
+              >
+                <Text
+                  style={[
+                    styles.quickChipText,
+                    active && styles.quickChipTextActive,
+                  ]}
+                >
+                  {scope.label}
+                </Text>
+              </Pressable>
+            );
+          })}
 
           <Pressable
             style={[
@@ -170,28 +301,59 @@ export default function CasesScreen() {
 
       <View style={styles.countRow}>
         <Text style={styles.countText}>
-          পাওয়া গেছে: {toBanglaDigits(cases.length)} টি মামলা
+          পাওয়া গেছে: {toBanglaDigits(totalFound)} টি
+          {isPublicSearching ? ' • পাবলিক লোড...' : ''}
         </Text>
-        {(hasActiveFilter || !!filters.query) && (
-          <Pressable onPress={resetFilters}>
-            <Text style={styles.clearAllText}>সব মুছুন</Text>
+        <View style={styles.countActions}>
+          <Pressable
+            style={[styles.printBtn, isPrinting && { opacity: 0.6 }]}
+            disabled={isPrinting}
+            onPress={openPrintModal}
+          >
+            <Ionicons name="print-outline" size={15} color="#FFFFFF" />
+            <Text style={styles.printBtnText}>প্রিন্ট</Text>
           </Pressable>
-        )}
+          {(hasActiveFilter || !!filters.query || diaryScope !== 'all') && (
+            <Pressable onPress={resetFilters}>
+              <Text style={styles.clearAllText}>সব মুছুন</Text>
+            </Pressable>
+          )}
+        </View>
       </View>
 
       <FlatList
-        data={cases}
-        keyExtractor={(item) => item.id}
+        data={listData}
+        keyExtractor={(row) => row.key}
         contentContainerStyle={styles.listContent}
         keyboardShouldPersistTaps="handled"
         refreshing={isLoading}
         onRefresh={refreshAll}
-        renderItem={({ item }) => (
-          <CaseCard
-            item={item}
-            onPress={() => router.push(`/case/${item.id}`)}
-          />
-        )}
+        renderItem={({ item: row }) => {
+          if (row.kind === 'public') {
+            return (
+              <CaseCard
+                item={row.item}
+                publicOwnerName={row.ownerName}
+                onPress={() =>
+                  router.push({
+                    pathname: '/public-case/[id]',
+                    params: {
+                      id: row.item.id,
+                      ownerId: row.ownerId,
+                      permission: row.permission,
+                    },
+                  })
+                }
+              />
+            );
+          }
+          return (
+            <CaseCard
+              item={row.item}
+              onPress={() => router.push(`/case/${row.item.id}`)}
+            />
+          );
+        }}
         ListEmptyComponent={
           <View style={styles.emptyWrap}>
             <Ionicons
@@ -199,7 +361,11 @@ export default function CasesScreen() {
               size={42}
               color={THEME.textMuted}
             />
-            <Text style={styles.emptyText}>কোনো মামলা পাওয়া যায়নি</Text>
+            <Text style={styles.emptyText}>
+              {isPublicSearching || isLoading
+                ? 'লোড হচ্ছে...'
+                : 'কোনো মামলা পাওয়া যায়নি'}
+            </Text>
           </View>
         }
       />
@@ -411,6 +577,18 @@ export default function CasesScreen() {
         }}
         onClose={() => setDateTarget(null)}
       />
+
+      <PrintColumnsModal
+        visible={showPrintModal}
+        printing={isPrinting}
+        caseCount={listData.length}
+        onClose={() => {
+          if (!isPrinting) setShowPrintModal(false);
+        }}
+        onConfirm={(columns) => {
+          void handlePrintWithColumns(columns);
+        }}
+      />
     </View>
   );
 }
@@ -452,6 +630,25 @@ const styles = StyleSheet.create({
     paddingHorizontal: 14,
     paddingTop: 10,
     paddingBottom: 4,
+  },
+  countActions: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+  },
+  printBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    backgroundColor: THEME.primary,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 8,
+  },
+  printBtnText: {
+    color: '#FFFFFF',
+    fontSize: 12,
+    fontWeight: '700',
   },
   countText: {
     fontSize: 12,

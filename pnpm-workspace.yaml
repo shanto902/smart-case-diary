@@ -1,0 +1,3 @@
+permissions:
+  expo-sqlite:
+    skills: true

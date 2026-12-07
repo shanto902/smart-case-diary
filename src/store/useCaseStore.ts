@@ -1,5 +1,11 @@
 import { create } from 'zustand';
 import * as caseRepo from '../db/caseRepository';
+import {
+  clearLocalDbOwnerUserId,
+  getLocalDbOwnerUserId,
+  setLocalDbOwnerUserId,
+} from '../services/auth/localAccountService';
+import { searchPublicCases } from '../services/supabase/diarySharingService';
 import { syncWithSupabase } from '../services/supabase/syncService';
 import {
   CaseActivity,
@@ -9,22 +15,27 @@ import {
   LegalCase,
   LegalCaseInput,
 } from '../types/case';
+import { PublicSearchCase } from '../types/sharing';
 
 interface CaseStoreState {
   cases: LegalCase[];
+  publicCases: PublicSearchCase[];
   upcomingHearings: LegalCase[];
   selectedCase: LegalCase | null;
   activities: CaseActivity[];
   stats: DashboardStats;
   filters: CaseSearchFilters;
   isLoading: boolean;
+  isPublicSearching: boolean;
   error: string | null;
   initialized: boolean;
+  activeUserId: string | null;
   isSyncing: boolean;
   lastSyncedAt: string | null;
   lastSyncMessage: string | null;
 
-  initialize: () => Promise<void>;
+  initialize: (userId: string) => Promise<void>;
+  resetOnSignOut: () => Promise<void>;
   refreshAll: () => Promise<void>;
   triggerAutoSync: (silent?: boolean) => Promise<void>;
   setFilters: (filters: Partial<CaseSearchFilters>) => Promise<void>;
@@ -45,6 +56,7 @@ const DEFAULT_FILTERS: CaseSearchFilters = {
   policeStation: '',
   dateFrom: '',
   dateTo: '',
+  diaryScope: 'all',
 };
 
 const DEFAULT_STATS: DashboardStats = {
@@ -55,24 +67,68 @@ const DEFAULT_STATS: DashboardStats = {
   disposedCases: 0,
 };
 
+let publicSearchSeq = 0;
+
+async function runPublicSearch(
+  filters: CaseSearchFilters,
+  set: (partial: Partial<CaseStoreState>) => void
+): Promise<void> {
+  if (filters.diaryScope === 'mine') {
+    set({ publicCases: [], isPublicSearching: false });
+    return;
+  }
+
+  const seq = ++publicSearchSeq;
+  set({ isPublicSearching: true });
+  const res = await searchPublicCases(filters);
+  if (seq !== publicSearchSeq) return;
+  set({
+    publicCases: res.success ? res.cases : [],
+    isPublicSearching: false,
+  });
+}
+
 export const useCaseStore = create<CaseStoreState>((set, get) => ({
   cases: [],
+  publicCases: [],
   upcomingHearings: [],
   selectedCase: null,
   activities: [],
   stats: DEFAULT_STATS,
   filters: DEFAULT_FILTERS,
   isLoading: false,
+  isPublicSearching: false,
   error: null,
   initialized: false,
+  activeUserId: null,
   isSyncing: false,
   lastSyncedAt: null,
   lastSyncMessage: null,
 
-  initialize: async () => {
-    if (get().initialized) return;
+  initialize: async (userId: string) => {
+    if (!userId) return;
+
+    // Same account already bound to this session's in-memory store
+    if (get().initialized && get().activeUserId === userId) return;
+
     set({ isLoading: true, error: null });
     try {
+      const localOwner = await getLocalDbOwnerUserId();
+      // Different account on same device → wipe previous user's local diary
+      if (localOwner && localOwner !== userId) {
+        await caseRepo.clearAllLocalData();
+      }
+      await setLocalDbOwnerUserId(userId);
+
+      set({
+        activeUserId: userId,
+        selectedCase: null,
+        activities: [],
+        publicCases: [],
+        filters: DEFAULT_FILTERS,
+        lastSyncMessage: null,
+      });
+
       await get().refreshAll();
       set({ initialized: true, isLoading: false });
       void get().triggerAutoSync(true);
@@ -87,6 +143,32 @@ export const useCaseStore = create<CaseStoreState>((set, get) => ({
     }
   },
 
+  resetOnSignOut: async () => {
+    try {
+      await caseRepo.clearAllLocalData();
+      await clearLocalDbOwnerUserId();
+    } catch {
+      // still reset memory even if disk clear fails
+    }
+    set({
+      cases: [],
+      publicCases: [],
+      upcomingHearings: [],
+      selectedCase: null,
+      activities: [],
+      stats: DEFAULT_STATS,
+      filters: DEFAULT_FILTERS,
+      isLoading: false,
+      isPublicSearching: false,
+      error: null,
+      initialized: false,
+      activeUserId: null,
+      isSyncing: false,
+      lastSyncedAt: null,
+      lastSyncMessage: null,
+    });
+  },
+
   refreshAll: async () => {
     const { filters } = get();
     const [cases, stats, upcomingHearings] = await Promise.all([
@@ -95,6 +177,7 @@ export const useCaseStore = create<CaseStoreState>((set, get) => ({
       caseRepo.getUpcomingHearings(6),
     ]);
     set({ cases, stats, upcomingHearings });
+    void runPublicSearch(filters, set);
   },
 
   triggerAutoSync: async (silent = true) => {
@@ -132,6 +215,7 @@ export const useCaseStore = create<CaseStoreState>((set, get) => ({
     try {
       const cases = await caseRepo.searchCases(nextFilters);
       set({ cases, isLoading: false });
+      void runPublicSearch(nextFilters, set);
     } catch (err) {
       set({
         isLoading: false,
@@ -144,10 +228,15 @@ export const useCaseStore = create<CaseStoreState>((set, get) => ({
   },
 
   resetFilters: async () => {
-    set({ filters: DEFAULT_FILTERS, isLoading: true, error: null });
+    set({
+      filters: DEFAULT_FILTERS,
+      isLoading: true,
+      error: null,
+    });
     try {
       const cases = await caseRepo.searchCases(DEFAULT_FILTERS);
       set({ cases, isLoading: false });
+      void runPublicSearch(DEFAULT_FILTERS, set);
     } catch (err) {
       set({
         isLoading: false,
@@ -276,7 +365,7 @@ export const useCaseStore = create<CaseStoreState>((set, get) => ({
     set({ isLoading: true, error: null });
     try {
       await caseRepo.clearAllLocalData();
-      set({ selectedCase: null, activities: [] });
+      set({ selectedCase: null, activities: [], publicCases: [] });
       await get().refreshAll();
       set({ isLoading: false });
     } catch (err) {

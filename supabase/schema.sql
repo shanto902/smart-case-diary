@@ -133,9 +133,19 @@ create table if not exists public.profiles (
   email text not null default '',
   full_name text not null default '',
   phone text not null default '',
+  diary_visibility text not null default 'private'
+    check (diary_visibility in ('private', 'public')),
+  diary_permission text not null default 'read'
+    check (diary_permission in ('read', 'edit')),
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
 );
+
+alter table public.profiles
+  add column if not exists diary_visibility text not null default 'private';
+
+alter table public.profiles
+  add column if not exists diary_permission text not null default 'read';
 
 alter table public.profiles enable row level security;
 
@@ -144,6 +154,134 @@ create policy "Users can view and update own profile"
   on public.profiles for all
   using (auth.uid() = id)
   with check (auth.uid() = id);
+
+-- Any logged-in user can discover public diaries
+drop policy if exists "Authenticated users can view public profiles" on public.profiles;
+create policy "Authenticated users can view public profiles"
+  on public.profiles for select
+  using (
+    auth.uid() is not null
+    and diary_visibility = 'public'
+  );
+
+-- Public diary: any authenticated user can read owner cases
+drop policy if exists "Authenticated users can view public diary cases" on public.cases;
+create policy "Authenticated users can view public diary cases"
+  on public.cases for select
+  using (
+    auth.uid() is not null
+    and exists (
+      select 1 from public.profiles p
+      where p.id = cases.user_id
+        and p.diary_visibility = 'public'
+    )
+  );
+
+-- Public diary with edit permission: update cases
+drop policy if exists "Authenticated users can update public editable cases" on public.cases;
+create policy "Authenticated users can update public editable cases"
+  on public.cases for update
+  using (
+    auth.uid() is not null
+    and exists (
+      select 1 from public.profiles p
+      where p.id = cases.user_id
+        and p.diary_visibility = 'public'
+        and p.diary_permission = 'edit'
+    )
+  )
+  with check (
+    auth.uid() is not null
+    and exists (
+      select 1 from public.profiles p
+      where p.id = cases.user_id
+        and p.diary_visibility = 'public'
+        and p.diary_permission = 'edit'
+    )
+  );
+
+-- Public diary with edit permission: delete cases
+drop policy if exists "Authenticated users can delete public editable cases" on public.cases;
+create policy "Authenticated users can delete public editable cases"
+  on public.cases for delete
+  using (
+    auth.uid() is not null
+    and exists (
+      select 1 from public.profiles p
+      where p.id = cases.user_id
+        and p.diary_visibility = 'public'
+        and p.diary_permission = 'edit'
+    )
+  );
+
+-- Public diary activities readable
+drop policy if exists "Authenticated users can view public diary activities" on public.case_activities;
+create policy "Authenticated users can view public diary activities"
+  on public.case_activities for select
+  using (
+    auth.uid() is not null
+    and exists (
+      select 1 from public.cases c
+      join public.profiles p on p.id = c.user_id
+      where c.id = case_activities.case_id
+        and p.diary_visibility = 'public'
+    )
+  );
+
+-- Public editable diary: insert/update/delete activities
+drop policy if exists "Authenticated users can insert public editable activities" on public.case_activities;
+create policy "Authenticated users can insert public editable activities"
+  on public.case_activities for insert
+  with check (
+    auth.uid() is not null
+    and exists (
+      select 1 from public.cases c
+      join public.profiles p on p.id = c.user_id
+      where c.id = case_activities.case_id
+        and p.diary_visibility = 'public'
+        and p.diary_permission = 'edit'
+        and case_activities.user_id = c.user_id
+    )
+  );
+
+drop policy if exists "Authenticated users can update public editable activities" on public.case_activities;
+create policy "Authenticated users can update public editable activities"
+  on public.case_activities for update
+  using (
+    auth.uid() is not null
+    and exists (
+      select 1 from public.cases c
+      join public.profiles p on p.id = c.user_id
+      where c.id = case_activities.case_id
+        and p.diary_visibility = 'public'
+        and p.diary_permission = 'edit'
+    )
+  )
+  with check (
+    auth.uid() is not null
+    and exists (
+      select 1 from public.cases c
+      join public.profiles p on p.id = c.user_id
+      where c.id = case_activities.case_id
+        and p.diary_visibility = 'public'
+        and p.diary_permission = 'edit'
+        and case_activities.user_id = c.user_id
+    )
+  );
+
+drop policy if exists "Authenticated users can delete public editable activities" on public.case_activities;
+create policy "Authenticated users can delete public editable activities"
+  on public.case_activities for delete
+  using (
+    auth.uid() is not null
+    and exists (
+      select 1 from public.cases c
+      join public.profiles p on p.id = c.user_id
+      where c.id = case_activities.case_id
+        and p.diary_visibility = 'public'
+        and p.diary_permission = 'edit'
+    )
+  );
 
 create or replace function public.handle_new_user()
 returns trigger

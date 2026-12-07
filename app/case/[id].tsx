@@ -15,8 +15,15 @@ import {
 } from 'react-native';
 import { getStatusColors, THEME } from '../../src/constants/theme';
 import { ACTIVITY_TYPES } from '../../src/schemas/caseSchema';
+import { isSupabaseConfigured } from '../../src/services/supabase/client';
+import { getMyDiarySharingSettings } from '../../src/services/supabase/diarySharingService';
+import { useAuthStore } from '../../src/store/useAuthStore';
 import { useCaseStore } from '../../src/store/useCaseStore';
 import { ActivityType } from '../../src/types/case';
+import {
+  DiaryPermission,
+  DiaryVisibility,
+} from '../../src/types/sharing';
 import {
   formatBanglaDate,
   getTodayIsoDate,
@@ -33,6 +40,7 @@ export default function CaseDetailScreen() {
     deleteCase,
     addActivity,
   } = useCaseStore();
+  const user = useAuthStore((s) => s.user);
 
   const [showActivityForm, setShowActivityForm] = useState(false);
   const [activityType, setActivityType] = useState<ActivityType>('শুনানি');
@@ -40,12 +48,30 @@ export default function CaseDetailScreen() {
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
   const [nextDate, setNextDate] = useState('');
+  const [diaryVisibility, setDiaryVisibility] =
+    useState<DiaryVisibility>('private');
+  const [diaryPermission, setDiaryPermission] =
+    useState<DiaryPermission>('read');
 
   useEffect(() => {
     if (id) {
       loadCaseDetails(id);
     }
   }, [id, loadCaseDetails]);
+
+  useEffect(() => {
+    if (!user || !isSupabaseConfigured()) return;
+    let cancelled = false;
+    void Promise.resolve().then(async () => {
+      const res = await getMyDiarySharingSettings();
+      if (cancelled || !res.success) return;
+      setDiaryVisibility(res.settings.visibility);
+      setDiaryPermission(res.settings.permission);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [user]);
 
   const handleDelete = () => {
     if (!selectedCase) return;
@@ -143,6 +169,42 @@ export default function CaseDetailScreen() {
             </Text>
           </View>
         </View>
+
+        {user && isSupabaseConfigured() && (
+          <View style={styles.shareStatusRow}>
+            <View
+              style={[
+                styles.shareStatusBadge,
+                diaryVisibility === 'public' && styles.shareStatusBadgePublic,
+              ]}
+            >
+              <Ionicons
+                name={
+                  diaryVisibility === 'public'
+                    ? 'globe-outline'
+                    : 'lock-closed-outline'
+                }
+                size={14}
+                color={
+                  diaryVisibility === 'public' ? THEME.primary : THEME.textMuted
+                }
+              />
+              <Text
+                style={[
+                  styles.shareStatusText,
+                  diaryVisibility === 'public' &&
+                    styles.shareStatusTextPublic,
+                ]}
+              >
+                {diaryVisibility === 'public'
+                  ? diaryPermission === 'edit'
+                    ? 'পাবলিক • সম্পাদনাযোগ্য'
+                    : 'পাবলিক • শুধু পড়া'
+                  : 'প্রাইভেট ডায়েরি'}
+              </Text>
+            </View>
+          </View>
+        )}
 
         <Text style={styles.caseTitle}>
           মামলা নম্বর: {toBanglaDigits(selectedCase.caseNumber)}
@@ -373,6 +435,30 @@ const styles = StyleSheet.create({
     borderRadius: 12,
   },
   statusText: { fontSize: 12, fontWeight: '700' },
+  shareStatusRow: {
+    marginBottom: 10,
+  },
+  shareStatusBadge: {
+    alignSelf: 'flex-start',
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    backgroundColor: THEME.surfaceAlt,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 8,
+  },
+  shareStatusBadgePublic: {
+    backgroundColor: THEME.primaryLight,
+  },
+  shareStatusText: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: THEME.textMuted,
+  },
+  shareStatusTextPublic: {
+    color: THEME.primary,
+  },
   caseTitle: { fontSize: 18, fontWeight: '800', color: THEME.text },
   partiesText: {
     fontSize: 15,

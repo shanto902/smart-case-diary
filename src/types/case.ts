@@ -82,6 +82,8 @@ export interface CaseActivityInput {
   nextDate: string;
 }
 
+export type DiaryScopeFilter = 'all' | 'mine' | 'public';
+
 export interface CaseSearchFilters {
   query?: string;
   caseType?: CaseType | 'সকল';
@@ -89,6 +91,8 @@ export interface CaseSearchFilters {
   policeStation?: string;
   dateFrom?: string;
   dateTo?: string;
+  /** Unified list scope: all cases, only mine, or only public feed */
+  diaryScope?: DiaryScopeFilter;
 }
 
 export interface DashboardStats {

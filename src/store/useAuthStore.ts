@@ -6,6 +6,7 @@ import {
 } from '../services/auth/quickLockService';
 import { getStoredSession, signOutUser } from '../services/supabase/authService';
 import { getSupabaseClient } from '../services/supabase/client';
+import { useCaseStore } from './useCaseStore';
 
 interface AuthState {
   session: Session | null;
@@ -74,6 +75,7 @@ export const useAuthStore = create<AuthState>((set) => ({
   },
 
   signOut: async () => {
+    await useCaseStore.getState().resetOnSignOut();
     await signOutUser();
     set({ session: null, user: null, isLocked: false });
   },

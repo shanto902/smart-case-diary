@@ -31,6 +31,11 @@ import {
   KISHOREGANJ_COURTS,
   KISHOREGANJ_THANAS,
 } from "../../src/services/extraction/dictionaries";
+import {
+  getPublicCase,
+  getPublicProfile,
+  updatePublicCase,
+} from "../../src/services/supabase/diarySharingService";
 import { useCaseStore } from "../../src/store/useCaseStore";
 import { usePreferencesStore } from "../../src/store/usePreferencesStore";
 import { formatBanglaDate, getTodayIsoDate } from "../../src/utils/bangla";
@@ -75,11 +80,14 @@ const FIELD_LABELS: Record<VoiceTargetField, string> = {
 };
 
 export default function CaseFormScreen() {
-  const { id, prefill } = useLocalSearchParams<{
+  const { id, prefill, source, ownerId } = useLocalSearchParams<{
     id?: string;
     prefill?: string;
+    source?: string;
+    ownerId?: string;
   }>();
   const isEditing = Boolean(id);
+  const isPublicEdit = source === "public" && Boolean(ownerId);
   const insets = useSafeAreaInsets();
   const { createCase, updateCase } = useCaseStore();
   const { autoVoiceOnFieldSelect, setAutoVoiceOnFieldSelect } =
@@ -150,7 +158,42 @@ export default function CaseFormScreen() {
   }, []);
 
   useEffect(() => {
-    if (id) {
+    if (id && isPublicEdit && ownerId) {
+      void (async () => {
+        const profileRes = await getPublicProfile(ownerId);
+        if (
+          !profileRes.success ||
+          profileRes.profile?.diaryPermission !== "edit"
+        ) {
+          Alert.alert(
+            "অনুমতি নেই",
+            "শুধু পড়ার অনুমতিতে সম্পাদনা করা যায় না।",
+            [{ text: "ঠিক আছে", onPress: () => router.back() }],
+          );
+          return;
+        }
+        const res = await getPublicCase(id);
+        const found = res.caseItem;
+        if (found) {
+          reset({
+            caseNumber: found.caseNumber,
+            caseYear: found.caseYear ?? "",
+            caseType: found.caseType,
+            policeStation: found.policeStation,
+            courtName: found.courtName,
+            partyName: found.partyName,
+            oppositePartyName: found.oppositePartyName,
+            representedSide: found.representedSide ?? "বাদী পক্ষ",
+            sectionsAndAct: found.sectionsAndAct,
+            filingDate: found.filingDate,
+            nextHearingDate: found.nextHearingDate,
+            status: found.status,
+            notes: found.notes,
+            clientPhone: found.clientPhone,
+          });
+        }
+      })();
+    } else if (id) {
       getCaseById(id).then((found) => {
         if (found) {
           reset({
@@ -194,7 +237,7 @@ export default function CaseFormScreen() {
         // ignore malformed prefill
       }
     }
-  }, [id, prefill, reset]);
+  }, [id, prefill, reset, isPublicEdit, ownerId]);
 
   const handleFieldFocus = (
     field: VoiceTargetField,
@@ -252,7 +295,14 @@ export default function CaseFormScreen() {
   const onSubmit = async (values: CaseFormValues) => {
     setSubmitting(true);
     try {
-      if (isEditing && id) {
+      if (isEditing && id && isPublicEdit && ownerId) {
+        const res = await updatePublicCase(id, ownerId, values);
+        if (!res.success) {
+          Alert.alert("ত্রুটি", res.messageBn);
+          return;
+        }
+        router.back();
+      } else if (isEditing && id) {
         await updateCase(id, values);
         router.back();
       } else {
@@ -277,7 +327,11 @@ export default function CaseFormScreen() {
     >
       <Stack.Screen
         options={{
-          title: isEditing ? "মামলা সম্পাদনা" : "নতুন মামলা যোগ করুন",
+          title: isPublicEdit
+            ? "পাবলিক মামলা সম্পাদনা"
+            : isEditing
+              ? "মামলা সম্পাদনা"
+              : "নতুন মামলা যোগ করুন",
         }}
       />
 
