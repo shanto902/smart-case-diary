@@ -5,7 +5,10 @@ import {
   getLocalDbOwnerUserId,
   setLocalDbOwnerUserId,
 } from '../services/auth/localAccountService';
-import { searchPublicCases } from '../services/supabase/diarySharingService';
+import {
+  getUpcomingPublicHearings,
+  searchPublicCases,
+} from '../services/supabase/diarySharingService';
 import { syncWithSupabase } from '../services/supabase/syncService';
 import {
   CaseActivity,
@@ -21,6 +24,7 @@ interface CaseStoreState {
   cases: LegalCase[];
   publicCases: PublicSearchCase[];
   upcomingHearings: LegalCase[];
+  upcomingPublicHearings: PublicSearchCase[];
   selectedCase: LegalCase | null;
   activities: CaseActivity[];
   stats: DashboardStats;
@@ -92,6 +96,7 @@ export const useCaseStore = create<CaseStoreState>((set, get) => ({
   cases: [],
   publicCases: [],
   upcomingHearings: [],
+  upcomingPublicHearings: [],
   selectedCase: null,
   activities: [],
   stats: DEFAULT_STATS,
@@ -125,6 +130,7 @@ export const useCaseStore = create<CaseStoreState>((set, get) => ({
         selectedCase: null,
         activities: [],
         publicCases: [],
+        upcomingPublicHearings: [],
         filters: DEFAULT_FILTERS,
         lastSyncMessage: null,
       });
@@ -154,6 +160,7 @@ export const useCaseStore = create<CaseStoreState>((set, get) => ({
       cases: [],
       publicCases: [],
       upcomingHearings: [],
+      upcomingPublicHearings: [],
       selectedCase: null,
       activities: [],
       stats: DEFAULT_STATS,
@@ -171,12 +178,21 @@ export const useCaseStore = create<CaseStoreState>((set, get) => ({
 
   refreshAll: async () => {
     const { filters } = get();
-    const [cases, stats, upcomingHearings] = await Promise.all([
-      caseRepo.searchCases(filters),
-      caseRepo.getDashboardStats(),
-      caseRepo.getUpcomingHearings(6),
-    ]);
-    set({ cases, stats, upcomingHearings });
+    const [cases, stats, upcomingHearings, publicUpcomingRes] =
+      await Promise.all([
+        caseRepo.searchCases(filters),
+        caseRepo.getDashboardStats(),
+        caseRepo.getUpcomingHearings(6),
+        getUpcomingPublicHearings(12),
+      ]);
+    set({
+      cases,
+      stats,
+      upcomingHearings,
+      upcomingPublicHearings: publicUpcomingRes.success
+        ? publicUpcomingRes.cases
+        : [],
+    });
     void runPublicSearch(filters, set);
   },
 

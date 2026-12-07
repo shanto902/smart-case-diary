@@ -29,7 +29,6 @@ interface CaseRow {
   sections_and_act: string;
   filing_date: string;
   next_hearing_date: string;
-  next_hearing_time: string;
   status: LegalCase["status"];
   notes: string;
   client_phone: string;
@@ -63,7 +62,6 @@ function mapCaseRow(row: CaseRow): LegalCase {
     sectionsAndAct: row.sections_and_act,
     filingDate: row.filing_date,
     nextHearingDate: row.next_hearing_date,
-    nextHearingTime: row.next_hearing_time ?? '',
     status: row.status,
     notes: row.notes,
     clientPhone: row.client_phone,
@@ -117,9 +115,9 @@ export async function createCase(input: LegalCaseInput): Promise<LegalCase> {
       `INSERT INTO cases (
         id, case_number, case_number_normalized, case_year, case_type, police_station,
         court_name, party_name, opposite_party_name, represented_side, sections_and_act,
-        filing_date, next_hearing_date, next_hearing_time, status, notes, client_phone,
+        filing_date, next_hearing_date, status, notes, client_phone,
         created_at, updated_at, sync_status
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [
         id,
         input.caseNumber.trim(),
@@ -134,7 +132,6 @@ export async function createCase(input: LegalCaseInput): Promise<LegalCase> {
         input.sectionsAndAct.trim(),
         input.filingDate.trim(),
         input.nextHearingDate.trim(),
-        (input.nextHearingTime ?? '').trim(),
         input.status,
         input.notes.trim(),
         input.clientPhone.trim(),
@@ -192,7 +189,6 @@ export async function updateCase(
         sections_and_act = ?,
         filing_date = ?,
         next_hearing_date = ?,
-        next_hearing_time = ?,
         status = ?,
         notes = ?,
         client_phone = ?,
@@ -212,7 +208,6 @@ export async function updateCase(
         input.sectionsAndAct.trim(),
         input.filingDate.trim(),
         input.nextHearingDate.trim(),
-        (input.nextHearingTime ?? '').trim(),
         input.status,
         input.notes.trim(),
         input.clientPhone.trim(),

@@ -23,7 +23,6 @@ interface LocalCaseRow {
   sections_and_act: string;
   filing_date: string;
   next_hearing_date: string;
-  next_hearing_time: string;
   status: string;
   notes: string;
   client_phone: string;
@@ -130,7 +129,6 @@ async function runSync(): Promise<SyncResult> {
         sections_and_act: c.sections_and_act,
         filing_date: c.filing_date,
         next_hearing_date: c.next_hearing_date,
-        next_hearing_time: c.next_hearing_time ?? '',
         status: c.status,
         notes: c.notes,
         client_phone: c.client_phone,
@@ -207,9 +205,9 @@ async function runSync(): Promise<SyncResult> {
             `INSERT OR REPLACE INTO cases (
               id, case_number, case_number_normalized, case_year, case_type, police_station,
               court_name, party_name, opposite_party_name, represented_side, sections_and_act,
-              filing_date, next_hearing_date, next_hearing_time, status, notes, client_phone,
+              filing_date, next_hearing_date, status, notes, client_phone,
               created_at, updated_at, sync_status
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'synced')`,
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'synced')`,
             [
               rc.id,
               rc.case_number,
@@ -224,7 +222,6 @@ async function runSync(): Promise<SyncResult> {
               rc.sections_and_act ?? '',
               rc.filing_date ?? '',
               rc.next_hearing_date ?? '',
-              rc.next_hearing_time ?? '',
               rc.status ?? 'চলমান',
               rc.notes ?? '',
               rc.client_phone ?? '',

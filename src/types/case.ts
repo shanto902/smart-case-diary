@@ -35,7 +35,6 @@ export interface LegalCase {
   sectionsAndAct: string;
   filingDate: string;
   nextHearingDate: string;
-  nextHearingTime?: string;
   status: CaseStatus;
   notes: string;
   clientPhone: string;
@@ -56,7 +55,6 @@ export interface LegalCaseInput {
   sectionsAndAct: string;
   filingDate: string;
   nextHearingDate: string;
-  nextHearingTime?: string;
   status: CaseStatus;
   notes: string;
   clientPhone: string;

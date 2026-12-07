@@ -52,8 +52,17 @@ export function PrintColumnsModal({
   const selectAll = () => setColumns(createDefaultPrintColumns());
   const selectMinimal = () => {
     const next = createDefaultPrintColumns();
+    const keep = new Set<PrintColumnId>([
+      'serial',
+      'caseNumber',
+      'caseYear',
+      'partyName',
+      'oppositePartyName',
+      'nextHearing',
+      'clientPhone',
+    ]);
     for (const col of PRINT_COLUMN_DEFS) {
-      next[col.id] = col.id === 'serial' || col.id === 'caseNumber' || col.id === 'nextHearing' || col.id === 'parties';
+      next[col.id] = keep.has(col.id);
     }
     setColumns(next);
   };

@@ -16,7 +16,6 @@ create table if not exists public.cases (
   sections_and_act text not null default '',
   filing_date text not null default '',
   next_hearing_date text not null default '',
-  next_hearing_time text not null default '',
   status text not null default 'চলমান',
   notes text not null default '',
   client_phone text not null default '',
@@ -119,7 +118,7 @@ $$;
 grant execute on function public.get_email_by_phone(text) to anon, authenticated;
 
 alter table public.cases
-  add column if not exists next_hearing_time text not null default '';
+  drop column if exists next_hearing_time;
 
 alter table public.cases
   add column if not exists case_year text not null default '';

@@ -16,7 +16,7 @@ import {
   RemoteActivityRow,
   RemoteCaseRow,
 } from '../../types/sharing';
-import { toEnglishDigits } from '../../utils/bangla';
+import { getTodayIsoDate, toEnglishDigits } from '../../utils/bangla';
 import { buildSearchTokens } from '../../utils/searchQuery';
 import { getSupabaseClient, isSupabaseConfigured } from './client';
 
@@ -423,6 +423,54 @@ export async function searchPublicCases(
   }
 }
 
+/**
+ * Upcoming hearings from other users' public diaries (for dashboard feed).
+ */
+export async function getUpcomingPublicHearings(
+  limit = 12
+): Promise<{
+  success: boolean;
+  cases: PublicSearchCase[];
+  messageBn: string;
+}> {
+  const today = getTodayIsoDate();
+  const res = await searchPublicCases({
+    query: '',
+    caseType: 'সকল',
+    status: 'সকল',
+    policeStation: '',
+    dateFrom: today,
+    dateTo: '',
+    diaryScope: 'public',
+  });
+
+  if (!res.success) {
+    return res;
+  }
+
+  const disposed = new Set(['রায়', 'নিষ্পত্তি']);
+  const upcoming = res.cases
+    .filter(
+      (c) =>
+        !!c.caseItem.nextHearingDate &&
+        c.caseItem.nextHearingDate >= today &&
+        !disposed.has(c.caseItem.status)
+    )
+    .sort((a, b) =>
+      a.caseItem.nextHearingDate.localeCompare(b.caseItem.nextHearingDate)
+    )
+    .slice(0, limit);
+
+  return {
+    success: true,
+    cases: upcoming,
+    messageBn:
+      upcoming.length === 0
+        ? 'পাবলিক আসন্ন শুনানি নেই।'
+        : `${upcoming.length} টি পাবলিক আসন্ন শুনানি।`,
+  };
+}
+
 export async function listPublicCases(ownerId: string): Promise<{
   success: boolean;
   cases: LegalCase[];
@@ -610,7 +658,6 @@ export async function updatePublicCase(
         sections_and_act: input.sectionsAndAct,
         filing_date: input.filingDate,
         next_hearing_date: input.nextHearingDate,
-        next_hearing_time: input.nextHearingTime ?? '',
         status: input.status,
         notes: input.notes,
         client_phone: input.clientPhone,

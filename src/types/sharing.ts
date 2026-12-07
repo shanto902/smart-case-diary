@@ -38,7 +38,6 @@ export interface RemoteCaseRow {
   sections_and_act: string;
   filing_date: string;
   next_hearing_date: string;
-  next_hearing_time: string;
   status: string;
   notes: string;
   client_phone: string;
@@ -72,7 +71,6 @@ export function mapRemoteCaseToLegalCase(row: RemoteCaseRow): LegalCase {
     sectionsAndAct: row.sections_and_act ?? '',
     filingDate: row.filing_date ?? '',
     nextHearingDate: row.next_hearing_date ?? '',
-    nextHearingTime: row.next_hearing_time ?? '',
     status: (row.status as CaseStatus) || 'চলমান',
     notes: row.notes ?? '',
     clientPhone: row.client_phone ?? '',

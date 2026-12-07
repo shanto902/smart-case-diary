@@ -12,17 +12,23 @@ export type PrintColumnId =
   | 'serial'
   | 'caseType'
   | 'caseNumber'
+  | 'caseYear'
   | 'policeStation'
-  | 'parties'
+  | 'courtName'
+  | 'partyName'
+  | 'oppositePartyName'
+  | 'representedSide'
   | 'sections'
+  | 'filingDate'
   | 'nextHearing'
   | 'status'
-  | 'notes';
+  | 'clientPhone'
+  | 'notes'
+  | 'source';
 
 export interface PrintColumnDef {
   id: PrintColumnId;
   label: string;
-  /** Serial is always useful; keep selectable but default on */
   required?: boolean;
 }
 
@@ -30,12 +36,19 @@ export const PRINT_COLUMN_DEFS: PrintColumnDef[] = [
   { id: 'serial', label: 'ক্রমিক', required: true },
   { id: 'caseType', label: 'ধরন' },
   { id: 'caseNumber', label: 'মামলা নং' },
+  { id: 'caseYear', label: 'সাল' },
   { id: 'policeStation', label: 'থানা' },
-  { id: 'parties', label: 'পক্ষদ্বয় / প্রতিনিধিত্ব' },
+  { id: 'courtName', label: 'আদালত' },
+  { id: 'partyName', label: 'পক্ষের নাম' },
+  { id: 'oppositePartyName', label: 'বিপক্ষের নাম' },
+  { id: 'representedSide', label: 'প্রতিনিধিত্ব' },
   { id: 'sections', label: 'ধারা / আইন' },
+  { id: 'filingDate', label: 'দায়ের / পূর্ব তারিখ' },
   { id: 'nextHearing', label: 'পরবর্তী তারিখ' },
   { id: 'status', label: 'অবস্থা' },
+  { id: 'clientPhone', label: 'মোবাইল' },
   { id: 'notes', label: 'মন্তব্য' },
+  { id: 'source', label: 'উৎস' },
 ];
 
 export type PrintColumnSelection = Record<PrintColumnId, boolean>;
@@ -45,6 +58,17 @@ export function createDefaultPrintColumns(): PrintColumnSelection {
     acc[col.id] = true;
     return acc;
   }, {} as PrintColumnSelection);
+}
+
+/** Escape HTML, then convert any remaining English digits to Bangla. */
+function bnHtml(value: string): string {
+  const escaped = value
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+  return toBanglaDigits(escaped);
 }
 
 function escapeHtml(value: string): string {
@@ -65,7 +89,7 @@ function scopeLabel(scope: CaseSearchFilters['diaryScope']): string {
 function buildFilterSummary(filters: CaseSearchFilters): string {
   const parts: string[] = [scopeLabel(filters.diaryScope)];
   if (filters.query?.trim()) {
-    parts.push(`খোঁজ: “${filters.query.trim()}”`);
+    parts.push(`খোঁজ: “${toBanglaDigits(filters.query.trim())}”`);
   }
   if (filters.caseType && filters.caseType !== 'সকল') {
     parts.push(`ধরন: ${filters.caseType}`);
@@ -74,7 +98,7 @@ function buildFilterSummary(filters: CaseSearchFilters): string {
     parts.push(`অবস্থা: ${filters.status}`);
   }
   if (filters.policeStation?.trim()) {
-    parts.push(`থানা: ${filters.policeStation.trim()}`);
+    parts.push(`থানা: ${toBanglaDigits(filters.policeStation.trim())}`);
   }
   if (filters.dateFrom?.trim() || filters.dateTo?.trim()) {
     const from = filters.dateFrom?.trim()
@@ -85,13 +109,7 @@ function buildFilterSummary(filters: CaseSearchFilters): string {
       : '…';
     parts.push(`তারিখ: ${from} – ${to}`);
   }
-  return parts.map(escapeHtml).join(' · ');
-}
-
-function caseNumberLabel(item: LegalCase): string {
-  const num = toBanglaDigits(item.caseNumber);
-  const year = item.caseYear ? `/${toBanglaDigits(item.caseYear)}` : '';
-  return `${num}${year}`;
+  return parts.map(escapeHtml).map((p) => toBanglaDigits(p)).join(' · ');
 }
 
 function sortForTaliKhata(rows: PrintCaseRow[]): PrintCaseRow[] {
@@ -107,7 +125,6 @@ function sortForTaliKhata(rows: PrintCaseRow[]): PrintCaseRow[] {
 
 function activeColumns(columns: PrintColumnSelection): PrintColumnDef[] {
   const selected = PRINT_COLUMN_DEFS.filter((col) => columns[col.id]);
-  // Always keep at least serial so the table is usable
   if (selected.length === 0) {
     return PRINT_COLUMN_DEFS.filter((c) => c.id === 'serial');
   }
@@ -118,51 +135,74 @@ function activeColumns(columns: PrintColumnSelection): PrintColumnDef[] {
   return selected;
 }
 
+function dash(): string {
+  return '—';
+}
+
 function cellForColumn(
   col: PrintColumnDef,
   row: PrintCaseRow,
   index: number
 ): string {
   const { item, source, ownerName } = row;
-  const parties = `${escapeHtml(item.partyName)} বনাম ${escapeHtml(
-    item.oppositePartyName || 'অজ্ঞাত বিপক্ষ'
-  )}`;
-  const sourceNote =
-    source === 'public'
-      ? escapeHtml(ownerName ? `পাবলিক (${ownerName})` : 'পাবলিক')
-      : 'নিজ';
 
   switch (col.id) {
     case 'serial':
       return `<td class="c-serial">${toBanglaDigits(String(index + 1))}</td>`;
     case 'caseType':
-      return `<td class="c-type">${escapeHtml(item.caseType)}</td>`;
+      return `<td class="c-type">${bnHtml(item.caseType || dash())}</td>`;
     case 'caseNumber':
-      return `<td class="c-no">${escapeHtml(caseNumberLabel(item))}</td>`;
+      return `<td class="c-no">${bnHtml(item.caseNumber || dash())}</td>`;
+    case 'caseYear':
+      return `<td class="c-year">${bnHtml(item.caseYear || dash())}</td>`;
     case 'policeStation':
-      return `<td class="c-thana">${escapeHtml(item.policeStation || '—')}</td>`;
-    case 'parties':
-      return `<td class="c-party">${parties}<div class="side">${escapeHtml(
+      return `<td class="c-thana">${bnHtml(item.policeStation || dash())}</td>`;
+    case 'courtName':
+      return `<td class="c-court">${bnHtml(item.courtName || dash())}</td>`;
+    case 'partyName':
+      return `<td class="c-party">${bnHtml(item.partyName || dash())}</td>`;
+    case 'oppositePartyName':
+      return `<td class="c-party">${bnHtml(
+        item.oppositePartyName || 'অজ্ঞাত বিপক্ষ'
+      )}</td>`;
+    case 'representedSide':
+      return `<td class="c-side">${bnHtml(
         item.representedSide || 'বাদী পক্ষ'
-      )}</div></td>`;
+      )}</td>`;
     case 'sections':
-      return `<td class="c-section">${escapeHtml(
-        item.sectionsAndAct || '—'
+      return `<td class="c-section">${bnHtml(
+        item.sectionsAndAct || dash()
+      )}</td>`;
+    case 'filingDate':
+      return `<td class="c-date">${bnHtml(
+        item.filingDate ? formatBanglaDate(item.filingDate) : dash()
       )}</td>`;
     case 'nextHearing':
-      return `<td class="c-date">${escapeHtml(
+      return `<td class="c-date">${bnHtml(
         item.nextHearingDate
           ? formatBanglaDate(item.nextHearingDate)
-          : '—'
+          : dash()
       )}</td>`;
     case 'status':
-      return `<td class="c-status">${escapeHtml(item.status || '—')}</td>`;
+      return `<td class="c-status">${bnHtml(item.status || dash())}</td>`;
+    case 'clientPhone':
+      return `<td class="c-phone">${bnHtml(
+        item.clientPhone?.trim() || dash()
+      )}</td>`;
     case 'notes':
-      return `<td class="c-note">${escapeHtml(
-        item.notes?.trim() ? item.notes.trim().slice(0, 80) : sourceNote
+      return `<td class="c-note">${bnHtml(
+        item.notes?.trim() ? item.notes.trim().slice(0, 120) : dash()
+      )}</td>`;
+    case 'source':
+      return `<td class="c-source">${bnHtml(
+        source === 'public'
+          ? ownerName
+            ? `পাবলিক (${ownerName})`
+            : 'পাবলিক'
+          : 'নিজ'
       )}</td>`;
     default:
-      return '<td>—</td>';
+      return `<td>${dash()}</td>`;
   }
 }
 
@@ -221,7 +261,7 @@ export function buildCaseListPrintHtml(options: {
       margin: 0;
       color: #1a1a1a;
       font-family: "Noto Sans Bengali", "Kalpurush", "SolaimanLipi", "Hind Siliguri", serif;
-      font-size: 10.5px;
+      font-size: 10px;
       line-height: 1.35;
       background: #fff;
     }
@@ -278,16 +318,16 @@ export function buildCaseListPrintHtml(options: {
     table.tali thead th {
       background: #0F4C5C;
       color: #fff;
-      font-size: 10px;
+      font-size: 9.5px;
       font-weight: 700;
-      padding: 6px 4px;
+      padding: 5px 3px;
       border: 1px solid #0A3642;
       text-align: center;
       vertical-align: middle;
     }
     table.tali tbody td {
       border: 1px solid #9aa8ad;
-      padding: 5px 4px;
+      padding: 4px 3px;
       vertical-align: top;
       word-wrap: break-word;
     }
@@ -297,16 +337,12 @@ export function buildCaseListPrintHtml(options: {
     table.tali tbody tr {
       page-break-inside: avoid;
     }
-    .c-serial { width: 4%; text-align: center; font-weight: 700; }
+    .c-serial { text-align: center; font-weight: 700; }
     .c-type { text-align: center; font-weight: 700; color: #0F4C5C; }
-    .c-no { text-align: center; font-weight: 800; font-size: 11px; }
+    .c-no { text-align: center; font-weight: 800; }
+    .c-year { text-align: center; font-weight: 700; }
     .c-party { font-weight: 600; }
-    .c-party .side {
-      margin-top: 2px;
-      font-size: 9px;
-      color: #0F4C5C;
-      font-weight: 700;
-    }
+    .c-side { text-align: center; font-weight: 700; color: #0F4C5C; }
     .c-date {
       text-align: center;
       font-weight: 800;
@@ -314,7 +350,9 @@ export function buildCaseListPrintHtml(options: {
       white-space: nowrap;
     }
     .c-status { text-align: center; font-weight: 700; }
-    .c-note { font-size: 9.5px; color: #333; }
+    .c-phone { text-align: center; font-weight: 700; white-space: nowrap; }
+    .c-note { font-size: 9px; color: #333; }
+    .c-source { font-size: 9px; color: #555; }
     .empty {
       border: 1px dashed #999;
       padding: 28px;
@@ -390,10 +428,10 @@ export function buildCaseListPrintHtml(options: {
     <div class="footer-left">Smart Case Diary · তালি খাতা</div>
     <div class="footer-right">
       <div class="by-label">প্রিন্ট করেছেন</div>
-      <div class="by-name">${escapeHtml(printedByName || 'অজানা ব্যবহারকারী')}</div>
+      <div class="by-name">${bnHtml(printedByName || 'অজানা ব্যবহারকারী')}</div>
       ${
         printedByEmail
-          ? `<div class="by-email">${escapeHtml(printedByEmail)}</div>`
+          ? `<div class="by-email">${bnHtml(printedByEmail)}</div>`
           : ''
       }
     </div>

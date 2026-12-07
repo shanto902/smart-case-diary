@@ -13,16 +13,53 @@ import {
 import { CaseCard } from '../../src/components/CaseCard';
 import { THEME } from '../../src/constants/theme';
 import { useCaseStore } from '../../src/store/useCaseStore';
+import { LegalCase } from '../../src/types/case';
 import { toBanglaDigits } from '../../src/utils/bangla';
+
+type UpcomingRow =
+  | { kind: 'local'; key: string; item: LegalCase }
+  | {
+      kind: 'public';
+      key: string;
+      item: LegalCase;
+      ownerId: string;
+      ownerName: string;
+      permission: string;
+    };
 
 export default function DashboardScreen() {
   const {
     stats,
     upcomingHearings,
+    upcomingPublicHearings,
     isLoading,
     refreshAll,
     error,
   } = useCaseStore();
+
+  const upcomingRows: UpcomingRow[] = (() => {
+    const rows: UpcomingRow[] = [
+      ...upcomingHearings.map((item) => ({
+        kind: 'local' as const,
+        key: `local-${item.id}`,
+        item,
+      })),
+      ...upcomingPublicHearings.map((pub) => ({
+        kind: 'public' as const,
+        key: `public-${pub.caseItem.id}`,
+        item: pub.caseItem,
+        ownerId: pub.ownerId,
+        ownerName: pub.ownerName,
+        permission: pub.permission,
+      })),
+    ];
+    rows.sort((a, b) =>
+      (a.item.nextHearingDate || '').localeCompare(
+        b.item.nextHearingDate || ''
+      )
+    );
+    return rows.slice(0, 8);
+  })();
 
   return (
     <ScrollView
@@ -114,14 +151,32 @@ export default function DashboardScreen() {
           color={THEME.primary}
           style={{ marginTop: 24 }}
         />
-      ) : upcomingHearings.length > 0 ? (
-        upcomingHearings.map((item) => (
-          <CaseCard
-            key={item.id}
-            item={item}
-            onPress={() => router.push(`/case/${item.id}`)}
-          />
-        ))
+      ) : upcomingRows.length > 0 ? (
+        upcomingRows.map((row) =>
+          row.kind === 'public' ? (
+            <CaseCard
+              key={row.key}
+              item={row.item}
+              publicOwnerName={row.ownerName}
+              onPress={() =>
+                router.push({
+                  pathname: '/public-case/[id]',
+                  params: {
+                    id: row.item.id,
+                    ownerId: row.ownerId,
+                    permission: row.permission,
+                  },
+                })
+              }
+            />
+          ) : (
+            <CaseCard
+              key={row.key}
+              item={row.item}
+              onPress={() => router.push(`/case/${row.item.id}`)}
+            />
+          )
+        )
       ) : (
         <View style={styles.emptyBox}>
           <Ionicons
