@@ -27,6 +27,7 @@ async function initializeDatabase(): Promise<SQLite.SQLiteDatabase> {
       case_number TEXT NOT NULL,
       case_number_normalized TEXT NOT NULL DEFAULT '',
       case_year TEXT NOT NULL DEFAULT '',
+      gr_number TEXT NOT NULL DEFAULT '',
       case_type TEXT NOT NULL,
       police_station TEXT NOT NULL DEFAULT '',
       court_name TEXT NOT NULL DEFAULT '',
@@ -69,6 +70,12 @@ async function initializeDatabase(): Promise<SQLite.SQLiteDatabase> {
       record_id TEXT NOT NULL,
       deleted_at TEXT NOT NULL
     );
+
+    CREATE TABLE IF NOT EXISTS app_settings (
+      key TEXT PRIMARY KEY NOT NULL,
+      value TEXT NOT NULL DEFAULT '',
+      updated_at TEXT NOT NULL
+    );
   `);
 
   const cols = await db.getAllAsync<{ name: string }>(
@@ -80,6 +87,11 @@ async function initializeDatabase(): Promise<SQLite.SQLiteDatabase> {
   if (!cols.some((c) => c.name === 'case_year')) {
     await db.execAsync(
       "ALTER TABLE cases ADD COLUMN case_year TEXT NOT NULL DEFAULT '';"
+    );
+  }
+  if (!cols.some((c) => c.name === 'gr_number')) {
+    await db.execAsync(
+      "ALTER TABLE cases ADD COLUMN gr_number TEXT NOT NULL DEFAULT '';"
     );
   }
   if (!cols.some((c) => c.name === 'represented_side')) {

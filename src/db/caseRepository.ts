@@ -20,6 +20,7 @@ interface CaseRow {
   case_number: string;
   case_number_normalized: string;
   case_year: string;
+  gr_number: string;
   case_type: LegalCase["caseType"];
   police_station: string;
   court_name: string;
@@ -53,6 +54,7 @@ function mapCaseRow(row: CaseRow): LegalCase {
     id: row.id,
     caseNumber: row.case_number,
     caseYear: row.case_year ?? '',
+    grNumber: row.gr_number ?? '',
     caseType: row.case_type,
     policeStation: row.police_station,
     courtName: row.court_name,
@@ -113,16 +115,17 @@ export async function createCase(input: LegalCaseInput): Promise<LegalCase> {
   await db.withTransactionAsync(async () => {
     await db.runAsync(
       `INSERT INTO cases (
-        id, case_number, case_number_normalized, case_year, case_type, police_station,
+        id, case_number, case_number_normalized, case_year, gr_number, case_type, police_station,
         court_name, party_name, opposite_party_name, represented_side, sections_and_act,
         filing_date, next_hearing_date, status, notes, client_phone,
         created_at, updated_at, sync_status
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [
         id,
         input.caseNumber.trim(),
         normalizedNum,
         (input.caseYear ?? '').trim(),
+        (input.grNumber ?? '').trim(),
         input.caseType,
         input.policeStation.trim(),
         input.courtName.trim(),
@@ -180,6 +183,7 @@ export async function updateCase(
         case_number = ?,
         case_number_normalized = ?,
         case_year = ?,
+        gr_number = ?,
         case_type = ?,
         police_station = ?,
         court_name = ?,
@@ -199,6 +203,7 @@ export async function updateCase(
         input.caseNumber.trim(),
         normalizedNum,
         (input.caseYear ?? '').trim(),
+        (input.grNumber ?? '').trim(),
         input.caseType,
         input.policeStation.trim(),
         input.courtName.trim(),
@@ -274,6 +279,8 @@ export async function searchCases(
         case_number_normalized LIKE ? OR
         case_year LIKE ? OR
         case_year LIKE ? OR
+        gr_number LIKE ? OR
+        gr_number LIKE ? OR
         case_type LIKE ? OR
         party_name LIKE ? OR
         party_name LIKE ? OR
@@ -295,6 +302,8 @@ export async function searchCases(
       )`);
       params.push(
         likeRaw,
+        likeBn,
+        likeEn,
         likeBn,
         likeEn,
         likeBn,

@@ -29,6 +29,7 @@ export interface RemoteCaseRow {
   user_id: string;
   case_number: string;
   case_year: string;
+  gr_number: string;
   case_type: string;
   police_station: string;
   court_name: string;
@@ -62,6 +63,7 @@ export function mapRemoteCaseToLegalCase(row: RemoteCaseRow): LegalCase {
     id: row.id,
     caseNumber: row.case_number,
     caseYear: row.case_year ?? '',
+    grNumber: row.gr_number ?? '',
     caseType: (row.case_type as CaseType) || 'অন্যান্য',
     policeStation: row.police_station ?? '',
     courtName: row.court_name ?? '',

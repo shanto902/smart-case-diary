@@ -13,6 +13,11 @@ import {
   TextInput,
   View,
 } from 'react-native';
+import { DeleteConfirmModal } from '../../src/components/DeleteConfirmModal';
+import {
+  HeaderOverflowButton,
+  HeaderOverflowMenu,
+} from '../../src/components/HeaderOverflowMenu';
 import { getStatusColors, THEME } from '../../src/constants/theme';
 import { ACTIVITY_TYPES } from '../../src/schemas/caseSchema';
 import { isSupabaseConfigured } from '../../src/services/supabase/client';
@@ -48,6 +53,8 @@ export default function CaseDetailScreen() {
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
   const [nextDate, setNextDate] = useState('');
+  const [showDeleteModal, setShowDeleteModal] = useState(false);
+  const [showOverflowMenu, setShowOverflowMenu] = useState(false);
   const [diaryVisibility, setDiaryVisibility] =
     useState<DiaryVisibility>('private');
   const [diaryPermission, setDiaryPermission] =
@@ -75,21 +82,14 @@ export default function CaseDetailScreen() {
 
   const handleDelete = () => {
     if (!selectedCase) return;
-    Alert.alert(
-      'মামলা মুছে ফেলুন',
-      `আপনি কি নিশ্চিত যে মামলা নম্বর ${toBanglaDigits(selectedCase.caseNumber)} স্থায়ীভাবে মুছে ফেলতে চান?`,
-      [
-        { text: 'বাতিল', style: 'cancel' },
-        {
-          text: 'মুছে ফেলুন',
-          style: 'destructive',
-          onPress: async () => {
-            await deleteCase(selectedCase.id);
-            router.back();
-          },
-        },
-      ]
-    );
+    setShowDeleteModal(true);
+  };
+
+  const confirmDeleteCase = async () => {
+    if (!selectedCase) return;
+    await deleteCase(selectedCase.id);
+    setShowDeleteModal(false);
+    router.back();
   };
 
   const handleAddActivity = async () => {
@@ -139,6 +139,7 @@ export default function CaseDetailScreen() {
   const statusColors = getStatusColors(selectedCase.status);
 
   return (
+    <>
     <KeyboardAvoidingView
       style={{ flex: 1, backgroundColor: THEME.background }}
       behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
@@ -153,6 +154,9 @@ export default function CaseDetailScreen() {
       <Stack.Screen
         options={{
           title: `মামলা নং ${toBanglaDigits(selectedCase.caseNumber)}`,
+          headerRight: () => (
+            <HeaderOverflowButton onPress={() => setShowOverflowMenu(true)} />
+          ),
         }}
       />
 
@@ -220,6 +224,14 @@ export default function CaseDetailScreen() {
         <View style={styles.divider} />
 
         <DetailRow
+          label="জি আর নম্বর"
+          value={
+            selectedCase.grNumber
+              ? toBanglaDigits(selectedCase.grNumber)
+              : 'উল্লেখ নেই'
+          }
+        />
+        <DetailRow
           label="মামলার সাল"
           value={
             selectedCase.caseYear
@@ -254,19 +266,6 @@ export default function CaseDetailScreen() {
           </View>
         )}
 
-        <View style={styles.actionRow}>
-          <Pressable
-            style={styles.editBtn}
-            onPress={() => router.push(`/case/form?id=${selectedCase.id}`)}
-          >
-            <Ionicons name="create-outline" size={18} color="#FFFFFF" />
-            <Text style={styles.editBtnText}>সম্পাদনা</Text>
-          </Pressable>
-          <Pressable style={styles.deleteBtn} onPress={handleDelete}>
-            <Ionicons name="trash-outline" size={18} color={THEME.danger} />
-            <Text style={styles.deleteBtnText}>মুছে ফেলুন</Text>
-          </Pressable>
-        </View>
       </View>
 
       <View style={styles.historyHeader}>
@@ -377,6 +376,35 @@ export default function CaseDetailScreen() {
       )}
       </ScrollView>
     </KeyboardAvoidingView>
+
+    <HeaderOverflowMenu
+      visible={showOverflowMenu}
+      onClose={() => setShowOverflowMenu(false)}
+      items={[
+        {
+          key: 'edit',
+          label: 'সম্পাদনা',
+          icon: 'create-outline',
+          onPress: () => router.push(`/case/form?id=${selectedCase.id}`),
+        },
+        {
+          key: 'delete',
+          label: 'মুছে ফেলুন',
+          icon: 'trash-outline',
+          danger: true,
+          onPress: handleDelete,
+        },
+      ]}
+    />
+
+    <DeleteConfirmModal
+      visible={showDeleteModal}
+      title="মামলা মুছে ফেলুন"
+      message={`মামলা নম্বর ${toBanglaDigits(selectedCase.caseNumber)} স্থায়ীভাবে মুছে যাবে। নিশ্চিত হলে আপনার লগইন পাসওয়ার্ড দিন।`}
+      onClose={() => setShowDeleteModal(false)}
+      onConfirmed={confirmDeleteCase}
+    />
+    </>
   );
 }
 
@@ -493,33 +521,6 @@ const styles = StyleSheet.create({
   },
   notesLabel: { fontSize: 12, fontWeight: '700', color: THEME.textSecondary },
   notesValue: { fontSize: 13, color: THEME.text, marginTop: 4, lineHeight: 19 },
-  actionRow: {
-    flexDirection: 'row',
-    gap: 10,
-    marginTop: 16,
-  },
-  editBtn: {
-    flex: 1,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 6,
-    backgroundColor: THEME.primary,
-    paddingVertical: 10,
-    borderRadius: 8,
-  },
-  editBtnText: { color: '#FFFFFF', fontWeight: '700', fontSize: 13 },
-  deleteBtn: {
-    flex: 1,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 6,
-    backgroundColor: THEME.dangerLight,
-    paddingVertical: 10,
-    borderRadius: 8,
-  },
-  deleteBtnText: { color: THEME.danger, fontWeight: '700', fontSize: 13 },
   historyHeader: {
     flexDirection: 'row',
     justifyContent: 'space-between',

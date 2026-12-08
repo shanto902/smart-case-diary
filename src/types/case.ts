@@ -26,6 +26,7 @@ export interface LegalCase {
   id: string;
   caseNumber: string;
   caseYear?: string;
+  grNumber?: string;
   caseType: CaseType;
   policeStation: string;
   courtName: string;
@@ -46,6 +47,7 @@ export interface LegalCase {
 export interface LegalCaseInput {
   caseNumber: string;
   caseYear?: string;
+  grNumber?: string;
   caseType: CaseType;
   policeStation: string;
   courtName: string;

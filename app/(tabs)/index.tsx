@@ -14,7 +14,11 @@ import { CaseCard } from '../../src/components/CaseCard';
 import { THEME } from '../../src/constants/theme';
 import { useCaseStore } from '../../src/store/useCaseStore';
 import { LegalCase } from '../../src/types/case';
-import { toBanglaDigits } from '../../src/utils/bangla';
+import {
+  addDaysIsoDate,
+  getTodayIsoDate,
+  toBanglaDigits,
+} from '../../src/utils/bangla';
 
 type UpcomingRow =
   | { kind: 'local'; key: string; item: LegalCase }
@@ -35,7 +39,41 @@ export default function DashboardScreen() {
     isLoading,
     refreshAll,
     error,
+    resetFilters,
+    setFilters,
   } = useCaseStore();
+
+  const openCasesFromCard = async (
+    preset: 'total' | 'active' | 'today' | 'week'
+  ) => {
+    const today = getTodayIsoDate();
+    await resetFilters();
+
+    if (preset === 'active') {
+      router.push('/(tabs)/cases?preset=active');
+      return;
+    }
+
+    if (preset === 'today') {
+      await setFilters({
+        dateFrom: today,
+        dateTo: today,
+        diaryScope: 'all',
+      });
+    } else if (preset === 'week') {
+      await setFilters({
+        dateFrom: today,
+        dateTo: addDaysIsoDate(today, 7),
+        diaryScope: 'all',
+      });
+    }
+
+    router.push(
+      preset === 'total'
+        ? '/(tabs)/cases'
+        : `/(tabs)/cases?preset=${preset}`
+    );
+  };
 
   const upcomingRows: UpcomingRow[] = (() => {
     const rows: UpcomingRow[] = [
@@ -78,45 +116,80 @@ export default function DashboardScreen() {
       <Pressable
         style={({ pressed }) => [
           styles.quickSearchBtn,
-          pressed && { opacity: 0.85 },
+          pressed && styles.quickSearchBtnPressed,
         ]}
         onPress={() => router.push('/(tabs)/cases?focusSearch=1')}
       >
-        <Ionicons name="search" size={18} color={THEME.primary} />
-        <Text style={styles.quickSearchText}>
-          দ্রুত মামলা খুঁজুন (নম্বর, পক্ষ, থানা বা আদালত)...
-        </Text>
-        <Ionicons name="mic-outline" size={18} color={THEME.primary} />
+        <View style={styles.quickSearchIconWrap}>
+          <Ionicons name="search" size={20} color="#FFFFFF" />
+        </View>
+        <View style={styles.quickSearchCopy}>
+          <Text style={styles.quickSearchTitle}>মামলা খুঁজুন</Text>
+          <Text style={styles.quickSearchText}>
+            নম্বর, জি আর, পক্ষ, থানা বা আদালত লিখে খুঁজুন
+          </Text>
+        </View>
+        <View style={styles.quickSearchMicWrap}>
+          <Ionicons name="mic" size={18} color={THEME.primary} />
+        </View>
       </Pressable>
 
       <View style={styles.statsGrid}>
         <View style={styles.statsRow}>
-          <View style={styles.statCard}>
+          <Pressable
+            style={({ pressed }) => [
+              styles.statCard,
+              pressed && styles.statCardPressed,
+            ]}
+            onPress={() => void openCasesFromCard('total')}
+          >
             <Text style={styles.statNumber}>
               {toBanglaDigits(stats.totalCases)}
             </Text>
             <Text style={styles.statLabel}>মোট মামলা</Text>
-          </View>
-          <View style={styles.statCard}>
+            <Text style={styles.statHint}>সব দেখুন →</Text>
+          </Pressable>
+          <Pressable
+            style={({ pressed }) => [
+              styles.statCard,
+              pressed && styles.statCardPressed,
+            ]}
+            onPress={() => void openCasesFromCard('active')}
+          >
             <Text style={[styles.statNumber, { color: '#0369A1' }]}>
               {toBanglaDigits(stats.activeCases)}
             </Text>
             <Text style={styles.statLabel}>চলমান মামলা</Text>
-          </View>
+            <Text style={styles.statHint}>তালিকা দেখুন →</Text>
+          </Pressable>
         </View>
         <View style={styles.statsRow}>
-          <View style={styles.statCard}>
+          <Pressable
+            style={({ pressed }) => [
+              styles.statCard,
+              pressed && styles.statCardPressed,
+            ]}
+            onPress={() => void openCasesFromCard('today')}
+          >
             <Text style={[styles.statNumber, { color: THEME.accent }]}>
               {toBanglaDigits(stats.todayHearings)}
             </Text>
             <Text style={styles.statLabel}>আজকের শুনানি</Text>
-          </View>
-          <View style={styles.statCard}>
+            <Text style={styles.statHint}>তালিকা দেখুন →</Text>
+          </Pressable>
+          <Pressable
+            style={({ pressed }) => [
+              styles.statCard,
+              pressed && styles.statCardPressed,
+            ]}
+            onPress={() => void openCasesFromCard('week')}
+          >
             <Text style={[styles.statNumber, { color: THEME.success }]}>
               {toBanglaDigits(stats.upcomingHearings)}
             </Text>
             <Text style={styles.statLabel}>আগামী ৭ দিন</Text>
-          </View>
+            <Text style={styles.statHint}>তালিকা দেখুন →</Text>
+          </Pressable>
         </View>
       </View>
 
@@ -228,20 +301,55 @@ const styles = StyleSheet.create({
   quickSearchBtn: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 10,
-    backgroundColor: THEME.surface,
-    borderWidth: 1,
-    borderColor: THEME.border,
-    borderRadius: 12,
-    paddingHorizontal: 14,
-    paddingVertical: 12,
-    marginBottom: 14,
+    gap: 12,
+    backgroundColor: THEME.primaryLight,
+    borderWidth: 2,
+    borderColor: THEME.primary,
+    borderRadius: 14,
+    paddingHorizontal: 12,
+    paddingVertical: 14,
+    marginBottom: 16,
+    shadowColor: THEME.primary,
+    shadowOpacity: 0.18,
+    shadowRadius: 10,
+    shadowOffset: { width: 0, height: 4 },
+    elevation: 3,
+  },
+  quickSearchBtnPressed: {
+    opacity: 0.9,
+    transform: [{ scale: 0.99 }],
+  },
+  quickSearchIconWrap: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    backgroundColor: THEME.primary,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  quickSearchCopy: {
+    flex: 1,
+  },
+  quickSearchTitle: {
+    fontSize: 15,
+    fontWeight: '800',
+    color: THEME.primary,
   },
   quickSearchText: {
-    flex: 1,
-    fontSize: 13,
-    color: THEME.textMuted,
+    marginTop: 2,
+    fontSize: 12,
+    color: THEME.textSecondary,
     fontWeight: '500',
+  },
+  quickSearchMicWrap: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    backgroundColor: '#FFFFFF',
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 1,
+    borderColor: THEME.primary,
   },
   statsGrid: {
     gap: 10,
@@ -259,6 +367,11 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: THEME.border,
   },
+  statCardPressed: {
+    opacity: 0.88,
+    borderColor: THEME.primary,
+    backgroundColor: THEME.primaryLight,
+  },
   statNumber: {
     fontSize: 24,
     fontWeight: '800',
@@ -269,6 +382,12 @@ const styles = StyleSheet.create({
     color: THEME.textSecondary,
     marginTop: 4,
     fontWeight: '500',
+  },
+  statHint: {
+    marginTop: 8,
+    fontSize: 11,
+    fontWeight: '700',
+    color: THEME.primary,
   },
   actionsRow: {
     flexDirection: 'row',

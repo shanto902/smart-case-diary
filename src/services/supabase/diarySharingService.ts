@@ -2,6 +2,7 @@ import {
   CaseActivity,
   CaseActivityInput,
   CaseSearchFilters,
+  DashboardStats,
   LegalCase,
   LegalCaseInput,
 } from '../../types/case';
@@ -16,7 +17,11 @@ import {
   RemoteActivityRow,
   RemoteCaseRow,
 } from '../../types/sharing';
-import { getTodayIsoDate, toEnglishDigits } from '../../utils/bangla';
+import {
+  addDaysIsoDate,
+  getTodayIsoDate,
+  toEnglishDigits,
+} from '../../utils/bangla';
 import { buildSearchTokens } from '../../utils/searchQuery';
 import { getSupabaseClient, isSupabaseConfigured } from './client';
 
@@ -274,6 +279,7 @@ function matchesPublicSearchQuery(
   const haystack = [
     row.case_number,
     row.case_year,
+    row.gr_number,
     row.case_type,
     row.party_name,
     row.opposite_party_name,
@@ -421,6 +427,76 @@ export async function searchPublicCases(
       messageBn: 'ইন্টারনেট সংযোগ নেই।',
     };
   }
+}
+
+/**
+ * Dashboard counts from other users' public diaries (merged with local stats).
+ */
+export async function getPublicDashboardStats(): Promise<{
+  success: boolean;
+  stats: DashboardStats;
+  messageBn: string;
+}> {
+  const today = getTodayIsoDate();
+  const nextWeek = addDaysIsoDate(today, 7);
+  const empty: DashboardStats = {
+    totalCases: 0,
+    activeCases: 0,
+    todayHearings: 0,
+    upcomingHearings: 0,
+    disposedCases: 0,
+  };
+
+  const res = await searchPublicCases({
+    query: '',
+    caseType: 'সকল',
+    status: 'সকল',
+    policeStation: '',
+    dateFrom: '',
+    dateTo: '',
+    diaryScope: 'public',
+  });
+
+  if (!res.success) {
+    return {
+      success: false,
+      stats: empty,
+      messageBn: res.messageBn,
+    };
+  }
+
+  const disposed = new Set(['রায়', 'নিষ্পত্তি']);
+  let activeCases = 0;
+  let todayHearings = 0;
+  let upcomingHearings = 0;
+  let disposedCases = 0;
+
+  for (const row of res.cases) {
+    const item = row.caseItem;
+    const isDisposed = disposed.has(item.status);
+    if (isDisposed) {
+      disposedCases += 1;
+    } else {
+      activeCases += 1;
+    }
+
+    const hearing = item.nextHearingDate?.trim() || '';
+    if (!hearing || isDisposed) continue;
+    if (hearing === today) todayHearings += 1;
+    if (hearing >= today && hearing <= nextWeek) upcomingHearings += 1;
+  }
+
+  return {
+    success: true,
+    stats: {
+      totalCases: res.cases.length,
+      activeCases,
+      todayHearings,
+      upcomingHearings,
+      disposedCases,
+    },
+    messageBn: `${res.cases.length} টি পাবলিক মামলা গণনা হয়েছে।`,
+  };
 }
 
 /**
@@ -649,6 +725,7 @@ export async function updatePublicCase(
       .update({
         case_number: input.caseNumber,
         case_year: input.caseYear ?? '',
+        gr_number: input.grNumber ?? '',
         case_type: input.caseType,
         police_station: input.policeStation,
         court_name: input.courtName,

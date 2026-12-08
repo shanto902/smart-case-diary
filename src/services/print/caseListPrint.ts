@@ -13,6 +13,7 @@ export type PrintColumnId =
   | 'caseType'
   | 'caseNumber'
   | 'caseYear'
+  | 'grNumber'
   | 'policeStation'
   | 'courtName'
   | 'partyName'
@@ -37,6 +38,7 @@ export const PRINT_COLUMN_DEFS: PrintColumnDef[] = [
   { id: 'caseType', label: 'ধরন' },
   { id: 'caseNumber', label: 'মামলা নং' },
   { id: 'caseYear', label: 'সাল' },
+  { id: 'grNumber', label: 'জি আর নং' },
   { id: 'policeStation', label: 'থানা' },
   { id: 'courtName', label: 'আদালত' },
   { id: 'partyName', label: 'পক্ষের নাম' },
@@ -155,6 +157,8 @@ function cellForColumn(
       return `<td class="c-no">${bnHtml(item.caseNumber || dash())}</td>`;
     case 'caseYear':
       return `<td class="c-year">${bnHtml(item.caseYear || dash())}</td>`;
+    case 'grNumber':
+      return `<td class="c-no">${bnHtml(item.grNumber || dash())}</td>`;
     case 'policeStation':
       return `<td class="c-thana">${bnHtml(item.policeStation || dash())}</td>`;
     case 'courtName':
@@ -397,9 +401,9 @@ export function buildCaseListPrintHtml(options: {
 <body>
   <div class="top">
     <div class="title-block">
-      <h1>তালি খাতা</h1>
-      <p class="sub">স্মার্ট কেস ডায়েরি · আইনজীবীর দৈনন্দিন মামলার তালিকা</p>
-      <p class="meta">সাজানো: পরবর্তী শুনানির তারিখ অনুসারে (সহজে খুঁজে পাওয়ার জন্য)</p>
+      <h1>তারিখভিত্তিক তালি খাতা</h1>
+      <p class="sub">স্মার্ট কেস ডায়েরি · নির্বাচিত তারিখের শুনানি তালিকা</p>
+      <p class="meta">সাজানো: পরবর্তী শুনানির তারিখ অনুসারে</p>
     </div>
     <div class="right-meta">
       <strong>মোট ${toBanglaDigits(String(rows.length))} টি মামলা</strong>

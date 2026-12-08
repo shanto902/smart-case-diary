@@ -6,6 +6,7 @@ import {
   setLocalDbOwnerUserId,
 } from '../services/auth/localAccountService';
 import {
+  getPublicDashboardStats,
   getUpcomingPublicHearings,
   searchPublicCases,
 } from '../services/supabase/diarySharingService';
@@ -178,13 +179,39 @@ export const useCaseStore = create<CaseStoreState>((set, get) => ({
 
   refreshAll: async () => {
     const { filters } = get();
-    const [cases, stats, upcomingHearings, publicUpcomingRes] =
-      await Promise.all([
-        caseRepo.searchCases(filters),
-        caseRepo.getDashboardStats(),
-        caseRepo.getUpcomingHearings(6),
-        getUpcomingPublicHearings(12),
-      ]);
+    const [
+      cases,
+      localStats,
+      upcomingHearings,
+      publicUpcomingRes,
+      publicStatsRes,
+    ] = await Promise.all([
+      caseRepo.searchCases(filters),
+      caseRepo.getDashboardStats(),
+      caseRepo.getUpcomingHearings(6),
+      getUpcomingPublicHearings(12),
+      getPublicDashboardStats(),
+    ]);
+
+    const publicStats = publicStatsRes.success
+      ? publicStatsRes.stats
+      : {
+          totalCases: 0,
+          activeCases: 0,
+          todayHearings: 0,
+          upcomingHearings: 0,
+          disposedCases: 0,
+        };
+
+    const stats: DashboardStats = {
+      totalCases: localStats.totalCases + publicStats.totalCases,
+      activeCases: localStats.activeCases + publicStats.activeCases,
+      todayHearings: localStats.todayHearings + publicStats.todayHearings,
+      upcomingHearings:
+        localStats.upcomingHearings + publicStats.upcomingHearings,
+      disposedCases: localStats.disposedCases + publicStats.disposedCases,
+    };
+
     set({
       cases,
       stats,

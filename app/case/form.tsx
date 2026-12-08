@@ -43,6 +43,7 @@ import { findClosestOption } from "../../src/utils/fuzzyMatch";
 
 type VoiceTargetField =
   | "caseNumber"
+  | "grNumber"
   | "caseYear"
   | "partyName"
   | "oppositePartyName"
@@ -55,6 +56,7 @@ type VoiceTargetField =
 
 const FIELD_ORDER: VoiceTargetField[] = [
   "caseNumber",
+  "grNumber",
   "caseYear",
   "partyName",
   "oppositePartyName",
@@ -68,6 +70,7 @@ const FIELD_ORDER: VoiceTargetField[] = [
 
 const FIELD_LABELS: Record<VoiceTargetField, string> = {
   caseNumber: "মামলা নম্বর",
+  grNumber: "জি আর নম্বর",
   caseYear: "মামলার সাল",
   partyName: "পক্ষের নাম (বাদী)",
   oppositePartyName: "বিপক্ষের নাম (বিবাদী)",
@@ -121,6 +124,7 @@ export default function CaseFormScreen() {
     defaultValues: {
       caseNumber: "",
       caseYear: "",
+      grNumber: "",
       caseType: "সি আর",
       policeStation: "",
       courtName: "",
@@ -178,6 +182,7 @@ export default function CaseFormScreen() {
           reset({
             caseNumber: found.caseNumber,
             caseYear: found.caseYear ?? "",
+            grNumber: found.grNumber ?? "",
             caseType: found.caseType,
             policeStation: found.policeStation,
             courtName: found.courtName,
@@ -199,6 +204,7 @@ export default function CaseFormScreen() {
           reset({
             caseNumber: found.caseNumber,
             caseYear: found.caseYear ?? "",
+            grNumber: found.grNumber ?? "",
             caseType: found.caseType,
             policeStation: found.policeStation,
             courtName: found.courtName,
@@ -220,6 +226,7 @@ export default function CaseFormScreen() {
         reset({
           caseNumber: parsed.caseNumber ?? "",
           caseYear: parsed.caseYear ?? "",
+          grNumber: parsed.grNumber ?? "",
           caseType: parsed.caseType || "সি আর",
           policeStation: parsed.policeStation ?? "",
           courtName: parsed.courtName ?? "",
@@ -401,7 +408,7 @@ export default function CaseFormScreen() {
         />
 
         <View style={styles.rowTwo}>
-          <View style={{ flex: 1.3 }}>
+          <View style={{ flex: 1.2 }}>
             <Text style={styles.label}>মামলা নম্বর *</Text>
             <Controller
               control={control}
@@ -431,8 +438,35 @@ export default function CaseFormScreen() {
             )}
           </View>
 
-          <View style={{ flex: 1 }}>
-            <Text style={styles.label}>মামলার সাল</Text>
+          <View style={{ flex: 1.1 }}>
+            <Text style={styles.label}>জি আর নম্বর</Text>
+            <Controller
+              control={control}
+              name="grNumber"
+              render={({ field: { value, onChange, onBlur } }) => (
+                <TextInput
+                  ref={(r) => {
+                    inputRefs.current.grNumber = r;
+                  }}
+                  style={[
+                    styles.input,
+                    activeField === "grNumber" && styles.inputFocused,
+                  ]}
+                  placeholder="ঐচ্ছিক"
+                  placeholderTextColor={THEME.textMuted}
+                  returnKeyType="next"
+                  onSubmitEditing={handleNextField}
+                  value={value}
+                  onChangeText={onChange}
+                  onFocus={() => handleFieldFocus("grNumber")}
+                  onBlur={onBlur}
+                />
+              )}
+            />
+          </View>
+
+          <View style={{ flex: 0.9 }}>
+            <Text style={styles.label}>সাল</Text>
             <Controller
               control={control}
               name="caseYear"
@@ -445,7 +479,7 @@ export default function CaseFormScreen() {
                     styles.input,
                     activeField === "caseYear" && styles.inputFocused,
                   ]}
-                  placeholder="যেমন: ২০২৬"
+                  placeholder="২০২৬"
                   placeholderTextColor={THEME.textMuted}
                   keyboardType="number-pad"
                   maxLength={4}

@@ -13,6 +13,11 @@ import {
   TextInput,
   View,
 } from 'react-native';
+import { DeleteConfirmModal } from '../../src/components/DeleteConfirmModal';
+import {
+  HeaderOverflowButton,
+  HeaderOverflowMenu,
+} from '../../src/components/HeaderOverflowMenu';
 import { getStatusColors, THEME } from '../../src/constants/theme';
 import { ACTIVITY_TYPES } from '../../src/schemas/caseSchema';
 import {
@@ -46,6 +51,8 @@ export default function PublicCaseDetailScreen() {
   const [permissionReady, setPermissionReady] = useState(false);
   const [ownerName, setOwnerName] = useState('');
   const [loading, setLoading] = useState(true);
+  const [showDeleteModal, setShowDeleteModal] = useState(false);
+  const [showOverflowMenu, setShowOverflowMenu] = useState(false);
   const [showActivityForm, setShowActivityForm] = useState(false);
   const [activityType, setActivityType] = useState<ActivityType>('শুনানি');
   const [activityDate, setActivityDate] = useState(getTodayIsoDate());
@@ -139,26 +146,18 @@ export default function PublicCaseDetailScreen() {
 
   const handleDelete = () => {
     if (!caseItem || !ownerId || !canEdit) return;
-    Alert.alert(
-      'মামলা মুছে ফেলুন',
-      `আপনি কি নিশ্চিত যে মামলা নম্বর ${toBanglaDigits(caseItem.caseNumber)} মুছে ফেলতে চান?`,
-      [
-        { text: 'বাতিল', style: 'cancel' },
-        {
-          text: 'মুছে ফেলুন',
-          style: 'destructive',
-          onPress: async () => {
-            const res = await deletePublicCase(caseItem.id, ownerId);
-            if (!res.success) {
-              Alert.alert('ত্রুটি', res.messageBn);
-              return;
-            }
-            await refreshAll();
-            router.back();
-          },
-        },
-      ]
-    );
+    setShowDeleteModal(true);
+  };
+
+  const confirmDeleteCase = async () => {
+    if (!caseItem || !ownerId) return;
+    const res = await deletePublicCase(caseItem.id, ownerId);
+    if (!res.success) {
+      throw new Error(res.messageBn);
+    }
+    await refreshAll();
+    setShowDeleteModal(false);
+    router.back();
   };
 
   if (loading) {
@@ -180,6 +179,7 @@ export default function PublicCaseDetailScreen() {
   const statusColors = getStatusColors(caseItem.status);
 
   return (
+    <>
     <KeyboardAvoidingView
       style={{ flex: 1, backgroundColor: THEME.background }}
       behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
@@ -194,6 +194,13 @@ export default function PublicCaseDetailScreen() {
         <Stack.Screen
           options={{
             title: `মামলা নং ${toBanglaDigits(caseItem.caseNumber)}`,
+            headerRight: canEdit
+              ? () => (
+                  <HeaderOverflowButton
+                    onPress={() => setShowOverflowMenu(true)}
+                  />
+                )
+              : undefined,
           }}
         />
 
@@ -237,6 +244,14 @@ export default function PublicCaseDetailScreen() {
           <View style={styles.divider} />
 
           <DetailRow
+            label="জি আর নম্বর"
+            value={
+              caseItem.grNumber
+                ? toBanglaDigits(caseItem.grNumber)
+                : 'উল্লেখ নেই'
+            }
+          />
+          <DetailRow
             label="মামলার সাল"
             value={
               caseItem.caseYear
@@ -271,30 +286,7 @@ export default function PublicCaseDetailScreen() {
             </View>
           )}
 
-          {canEdit && ownerId ? (
-            <View style={styles.actionRow}>
-              <Pressable
-                style={styles.editBtn}
-                onPress={() =>
-                  router.push({
-                    pathname: '/case/form',
-                    params: {
-                      id: caseItem.id,
-                      source: 'public',
-                      ownerId,
-                    },
-                  })
-                }
-              >
-                <Ionicons name="create-outline" size={18} color="#FFFFFF" />
-                <Text style={styles.editBtnText}>সম্পাদনা</Text>
-              </Pressable>
-              <Pressable style={styles.deleteBtn} onPress={handleDelete}>
-                <Ionicons name="trash-outline" size={18} color={THEME.danger} />
-                <Text style={styles.deleteBtnText}>মুছে ফেলুন</Text>
-              </Pressable>
-            </View>
-          ) : (
+          {!canEdit && (
             <View style={styles.readOnlyBanner}>
               <Ionicons name="eye-outline" size={16} color={THEME.textMuted} />
               <Text style={styles.readOnlyText}>
@@ -420,6 +412,45 @@ export default function PublicCaseDetailScreen() {
         )}
       </ScrollView>
     </KeyboardAvoidingView>
+
+    {canEdit && ownerId ? (
+      <HeaderOverflowMenu
+        visible={showOverflowMenu}
+        onClose={() => setShowOverflowMenu(false)}
+        items={[
+          {
+            key: 'edit',
+            label: 'সম্পাদনা',
+            icon: 'create-outline',
+            onPress: () =>
+              router.push({
+                pathname: '/case/form',
+                params: {
+                  id: caseItem.id,
+                  source: 'public',
+                  ownerId,
+                },
+              }),
+          },
+          {
+            key: 'delete',
+            label: 'মুছে ফেলুন',
+            icon: 'trash-outline',
+            danger: true,
+            onPress: handleDelete,
+          },
+        ]}
+      />
+    ) : null}
+
+    <DeleteConfirmModal
+      visible={showDeleteModal}
+      title="মামলা মুছে ফেলুন"
+      message={`মামলা নম্বর ${toBanglaDigits(caseItem.caseNumber)} স্থায়ীভাবে মুছে যাবে। নিশ্চিত হলে আপনার লগইন পাসওয়ার্ড দিন।`}
+      onClose={() => setShowDeleteModal(false)}
+      onConfirmed={confirmDeleteCase}
+    />
+    </>
   );
 }
 
@@ -528,33 +559,6 @@ const styles = StyleSheet.create({
   },
   notesLabel: { fontSize: 12, fontWeight: '700', color: THEME.textSecondary },
   notesValue: { fontSize: 13, color: THEME.text, marginTop: 4, lineHeight: 19 },
-  actionRow: {
-    flexDirection: 'row',
-    gap: 10,
-    marginTop: 16,
-  },
-  editBtn: {
-    flex: 1,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 6,
-    backgroundColor: THEME.primary,
-    paddingVertical: 10,
-    borderRadius: 8,
-  },
-  editBtnText: { color: '#FFFFFF', fontWeight: '700', fontSize: 13 },
-  deleteBtn: {
-    flex: 1,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 6,
-    backgroundColor: THEME.dangerLight,
-    paddingVertical: 10,
-    borderRadius: 8,
-  },
-  deleteBtnText: { color: THEME.danger, fontWeight: '700', fontSize: 13 },
   readOnlyBanner: {
     marginTop: 14,
     flexDirection: 'row',

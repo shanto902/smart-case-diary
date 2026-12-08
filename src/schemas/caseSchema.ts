@@ -17,13 +17,16 @@ export const CASE_TYPES: CaseType[] = [
 export const CASE_STATUSES: CaseStatus[] = [
   'তদন্ত',
   'সমন',
+  'সমন ফেরত',
   'ওয়ারেন্ট',
   'পত্রিকা বিজ্ঞপ্তি',
   'উপস্থিতি',
   'বদলী',
   'চার্জ',
+  'চার্জশীট',
   'সাক্ষী',
   'যুক্তিতর্ক',
+  'নারাজী',
   'রায়',
   '৩৪২',
   'ক্রি: মিসকেইস',
@@ -54,6 +57,10 @@ export const caseFormSchema = z.object({
     .trim()
     .min(1, 'মামলা নম্বর আবশ্যক'),
   caseYear: z
+    .string()
+    .transform((val) => val.trim())
+    .default(''),
+  grNumber: z
     .string()
     .transform((val) => val.trim())
     .default(''),

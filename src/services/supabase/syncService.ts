@@ -14,6 +14,7 @@ interface LocalCaseRow {
   case_number: string;
   case_number_normalized: string;
   case_year: string;
+  gr_number: string;
   case_type: string;
   police_station: string;
   court_name: string;
@@ -120,6 +121,7 @@ async function runSync(): Promise<SyncResult> {
         user_id: user.id,
         case_number: c.case_number,
         case_year: c.case_year ?? '',
+        gr_number: c.gr_number ?? '',
         case_type: c.case_type,
         police_station: c.police_station,
         court_name: c.court_name,
@@ -203,16 +205,17 @@ async function runSync(): Promise<SyncResult> {
         if (!existing || rc.updated_at > existing.updated_at) {
           await db.runAsync(
             `INSERT OR REPLACE INTO cases (
-              id, case_number, case_number_normalized, case_year, case_type, police_station,
+              id, case_number, case_number_normalized, case_year, gr_number, case_type, police_station,
               court_name, party_name, opposite_party_name, represented_side, sections_and_act,
               filing_date, next_hearing_date, status, notes, client_phone,
               created_at, updated_at, sync_status
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'synced')`,
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'synced')`,
             [
               rc.id,
               rc.case_number,
               toEnglishDigits(rc.case_number ?? ''),
               rc.case_year ?? '',
+              rc.gr_number ?? '',
               rc.case_type,
               rc.police_station ?? '',
               rc.court_name ?? '',

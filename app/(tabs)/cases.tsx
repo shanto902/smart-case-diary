@@ -1,6 +1,6 @@
 import { Ionicons } from '@expo/vector-icons';
 import { router, useLocalSearchParams } from 'expo-router';
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   Alert,
   FlatList,
@@ -15,7 +15,10 @@ import {
 } from 'react-native';
 import { BanglaDatePickerModal } from '../../src/components/BanglaDatePickerModal';
 import { CaseCard } from '../../src/components/CaseCard';
-import { PrintColumnsModal } from '../../src/components/PrintColumnsModal';
+import {
+  PrintTaliConfirmPayload,
+  PrintTaliModal,
+} from '../../src/components/PrintTaliModal';
 import { ThanaAutocomplete } from '../../src/components/ThanaAutocomplete';
 import { THEME } from '../../src/constants/theme';
 import { useVoiceRecognition } from '../../src/hooks/useVoiceRecognition';
@@ -23,7 +26,6 @@ import { CASE_STATUSES, CASE_TYPES } from '../../src/schemas/caseSchema';
 import {
   printFilteredCases,
   PrintCaseRow,
-  PrintColumnSelection,
 } from '../../src/services/print/caseListPrint';
 import { useAuthStore } from '../../src/store/useAuthStore';
 import { useCaseStore } from '../../src/store/useCaseStore';
@@ -51,7 +53,10 @@ type ListRow =
     };
 
 export default function CasesScreen() {
-  const { focusSearch } = useLocalSearchParams<{ focusSearch?: string }>();
+  const { focusSearch, preset } = useLocalSearchParams<{
+    focusSearch?: string;
+    preset?: string;
+  }>();
   const {
     cases,
     publicCases,
@@ -64,12 +69,15 @@ export default function CasesScreen() {
   } = useCaseStore();
   const user = useAuthStore((s) => s.user);
   const [showFilters, setShowFilters] = useState(false);
+  const [activeOnly, setActiveOnly] = useState(false);
   const [dateTarget, setDateTarget] = useState<'dateFrom' | 'dateTo' | null>(
     null
   );
   const [keyboardHeight, setKeyboardHeight] = useState(0);
   const [isPrinting, setIsPrinting] = useState(false);
   const [showPrintModal, setShowPrintModal] = useState(false);
+  const [printDateFrom, setPrintDateFrom] = useState(getTodayIsoDate());
+  const [printDateTo, setPrintDateTo] = useState(getTodayIsoDate());
   const searchInputRef = useRef<React.ComponentRef<typeof TextInput> | null>(
     null
   );
@@ -82,6 +90,22 @@ export default function CasesScreen() {
       return () => clearTimeout(timer);
     }
   }, [focusSearch]);
+
+  useEffect(() => {
+    if (!preset) {
+      setActiveOnly(false);
+      return;
+    }
+    if (preset === 'active') {
+      setActiveOnly(true);
+      setShowFilters(false);
+      return;
+    }
+    if (preset === 'today' || preset === 'week') {
+      setActiveOnly(false);
+      setShowFilters(true);
+    }
+  }, [preset]);
 
   useEffect(() => {
     const showEvent =
@@ -127,20 +151,34 @@ export default function CasesScreen() {
     Boolean(filters.policeStation) ||
     Boolean(filters.dateFrom) ||
     Boolean(filters.dateTo) ||
-    diaryScope !== 'all';
+    diaryScope !== 'all' ||
+    activeOnly;
+
+  const presetBannerText =
+    preset === 'active'
+      ? 'ড্যাশবোর্ড: চলমান মামলার তালিকা'
+      : preset === 'today'
+        ? 'ড্যাশবোর্ড: আজকের শুনানি'
+        : preset === 'week'
+          ? 'ড্যাশবোর্ড: আগামী ৭ দিনের শুনানি'
+          : null;
 
   const listData: ListRow[] = (() => {
     const rows: ListRow[] = [];
     const includeMine = diaryScope === 'all' || diaryScope === 'mine';
     const includePublic = diaryScope === 'all' || diaryScope === 'public';
+    const isDisposed = (status: string) =>
+      status === 'রায়' || status === 'নিষ্পত্তি';
 
     if (includeMine) {
       for (const item of cases) {
+        if (activeOnly && isDisposed(item.status)) continue;
         rows.push({ kind: 'local', key: `local-${item.id}`, item });
       }
     }
     if (includePublic) {
       for (const pub of publicCases) {
+        if (activeOnly && isDisposed(pub.caseItem.status)) continue;
         rows.push({
           kind: 'public',
           key: `public-${pub.caseItem.id}`,
@@ -152,8 +190,17 @@ export default function CasesScreen() {
       }
     }
 
-    // Newest updated first across the unified feed
+    const hasDateSort =
+      Boolean(filters.dateFrom?.trim() || filters.dateTo?.trim()) ||
+      preset === 'today' ||
+      preset === 'week';
+
     rows.sort((a, b) => {
+      if (hasDateSort) {
+        const aDate = a.item.nextHearingDate || '9999-99-99';
+        const bDate = b.item.nextHearingDate || '9999-99-99';
+        if (aDate !== bDate) return aDate.localeCompare(bDate);
+      }
       const aTime = a.item.updatedAt || a.item.createdAt || '';
       const bTime = b.item.updatedAt || b.item.createdAt || '';
       return bTime.localeCompare(aTime);
@@ -172,29 +219,81 @@ export default function CasesScreen() {
     await startListening(locale);
   };
 
-  const openPrintModal = () => {
-    if (listData.length === 0) {
-      Alert.alert(
-        'প্রিন্ট করা যায়নি',
-        'নির্বাচিত ফিল্টারে কোনো মামলা নেই।'
-      );
-      return;
+  const buildPrintSourceRows = (): PrintCaseRow[] => {
+    const rows: PrintCaseRow[] = [];
+    const includeMine = diaryScope === 'all' || diaryScope === 'mine';
+    const includePublic = diaryScope === 'all' || diaryScope === 'public';
+
+    if (includeMine) {
+      for (const item of cases) {
+        rows.push({ item, source: 'local' });
+      }
     }
+    if (includePublic) {
+      for (const pub of publicCases) {
+        rows.push({
+          item: pub.caseItem,
+          source: 'public',
+          ownerName: pub.ownerName,
+        });
+      }
+    }
+    return rows;
+  };
+
+  const filterRowsByHearingDate = (
+    rows: PrintCaseRow[],
+    dateFrom: string,
+    dateTo: string
+  ): PrintCaseRow[] => {
+    const from = dateFrom.trim();
+    const to = dateTo.trim();
+    return rows.filter((row) => {
+      const hearing = row.item.nextHearingDate?.trim() || '';
+      if (!hearing) return false;
+      if (from && hearing < from) return false;
+      if (to && hearing > to) return false;
+      return true;
+    });
+  };
+
+  const printMatchCount = filterRowsByHearingDate(
+    buildPrintSourceRows(),
+    printDateFrom,
+    printDateTo
+  ).length;
+
+  const openPrintModal = () => {
+    const t = getTodayIsoDate();
+    setPrintDateFrom(t);
+    setPrintDateTo(t);
     setShowPrintModal(true);
   };
 
-  const handlePrintWithColumns = async (columns: PrintColumnSelection) => {
+  const handlePrintDatesChange = useCallback(
+    (dateFrom: string, dateTo: string) => {
+      setPrintDateFrom(dateFrom);
+      setPrintDateTo(dateTo);
+    },
+    []
+  );
+
+  const handlePrintConfirm = async (payload: PrintTaliConfirmPayload) => {
     if (isPrinting) return;
 
-    const rows: PrintCaseRow[] = listData.map((row) =>
-      row.kind === 'public'
-        ? {
-            item: row.item,
-            source: 'public',
-            ownerName: row.ownerName,
-          }
-        : { item: row.item, source: 'local' }
+    const rows = filterRowsByHearingDate(
+      buildPrintSourceRows(),
+      payload.dateFrom,
+      payload.dateTo
     );
+
+    if (rows.length === 0) {
+      Alert.alert(
+        'প্রিন্ট করা যায়নি',
+        'নির্বাচিত তারিখে কোনো শুনানির মামলা নেই।'
+      );
+      return;
+    }
 
     const printedByName =
       String(user?.user_metadata?.full_name ?? '').trim() ||
@@ -205,10 +304,14 @@ export default function CasesScreen() {
     try {
       await printFilteredCases({
         rows,
-        filters,
+        filters: {
+          diaryScope,
+          dateFrom: payload.dateFrom,
+          dateTo: payload.dateTo,
+        },
         printedByName,
         printedByEmail: user?.email ?? undefined,
-        columns,
+        columns: payload.columns,
       });
       setShowPrintModal(false);
     } catch (err) {
@@ -299,6 +402,13 @@ export default function CasesScreen() {
         </ScrollView>
       </View>
 
+      {!!presetBannerText && (
+        <View style={styles.presetBanner}>
+          <Ionicons name="grid-outline" size={14} color={THEME.primary} />
+          <Text style={styles.presetBannerText}>{presetBannerText}</Text>
+        </View>
+      )}
+
       <View style={styles.countRow}>
         <Text style={styles.countText}>
           পাওয়া গেছে: {toBanglaDigits(totalFound)} টি
@@ -313,8 +423,13 @@ export default function CasesScreen() {
             <Ionicons name="print-outline" size={15} color="#FFFFFF" />
             <Text style={styles.printBtnText}>প্রিন্ট</Text>
           </Pressable>
-          {(hasActiveFilter || !!filters.query || diaryScope !== 'all') && (
-            <Pressable onPress={resetFilters}>
+          {(hasActiveFilter || !!filters.query) && (
+            <Pressable
+              onPress={() => {
+                setActiveOnly(false);
+                void resetFilters();
+              }}
+            >
               <Text style={styles.clearAllText}>সব মুছুন</Text>
             </Pressable>
           )}
@@ -578,15 +693,16 @@ export default function CasesScreen() {
         onClose={() => setDateTarget(null)}
       />
 
-      <PrintColumnsModal
+      <PrintTaliModal
         visible={showPrintModal}
         printing={isPrinting}
-        caseCount={listData.length}
+        matchCount={printMatchCount}
+        onDatesChange={handlePrintDatesChange}
         onClose={() => {
           if (!isPrinting) setShowPrintModal(false);
         }}
-        onConfirm={(columns) => {
-          void handlePrintWithColumns(columns);
+        onConfirm={(payload) => {
+          void handlePrintConfirm(payload);
         }}
       />
     </View>
@@ -622,6 +738,24 @@ const styles = StyleSheet.create({
   },
   quickChipTextActive: {
     color: '#FFFFFF',
+  },
+  presetBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    marginHorizontal: 14,
+    marginTop: 8,
+    marginBottom: 2,
+    backgroundColor: THEME.primaryLight,
+    borderRadius: 8,
+    paddingHorizontal: 10,
+    paddingVertical: 7,
+  },
+  presetBannerText: {
+    flex: 1,
+    fontSize: 12,
+    fontWeight: '700',
+    color: THEME.primary,
   },
   countRow: {
     flexDirection: 'row',

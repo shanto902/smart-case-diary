@@ -12,6 +12,7 @@ import {
   TextInput,
   View,
 } from 'react-native';
+import { DeleteConfirmModal } from '../../src/components/DeleteConfirmModal';
 import { THEME } from '../../src/constants/theme';
 import {
   BiometricStatus,
@@ -86,6 +87,9 @@ export default function SettingsScreen() {
   const [sharingMsg, setSharingMsg] = useState<string | null>(null);
   const [savingSharing, setSavingSharing] = useState(false);
   const [loadingSharing, setLoadingSharing] = useState(false);
+  const [deleteTarget, setDeleteTarget] = useState<
+    'account' | 'local' | null
+  >(null);
   const cloudReady = isSupabaseConfigured() && !!user;
 
   useEffect(() => {
@@ -189,47 +193,34 @@ export default function SettingsScreen() {
   };
 
   const handleDeleteAccount = () => {
-    Alert.alert(
-      'অ্যাকাউন্ট স্থায়ীভাবে মুছুন',
-      'আপনার অ্যাকাউন্ট এবং ক্লাউড ও ডিভাইসের সব মামলা স্থায়ীভাবে মুছে যাবে। আপনি কি নিশ্চিত?',
-      [
-        { text: 'বাতিল', style: 'cancel' },
-        {
-          text: 'অ্যাকাউন্ট মুছুন',
-          style: 'destructive',
-          onPress: async () => {
-            const res = await deleteOwnAccount();
-            if (res.success) {
-              await clearAllData();
-              await signOut();
-            } else {
-              Alert.alert('ত্রুটি', res.messageBn);
-            }
-          },
-        },
-      ]
-    );
+    setDeleteTarget('account');
   };
 
   const handleClearAll = () => {
-    Alert.alert(
-      'সব লোকাল ডাটা মুছুন',
-      'আপনার ডিভাইসের সব মামলা ও কার্যক্রমের ইতিহাস স্থায়ীভাবে মুছে যাবে। আপনি কি নিশ্চিত?',
-      [
-        { text: 'বাতিল', style: 'cancel' },
-        {
-          text: 'সব মুছে ফেলুন',
-          style: 'destructive',
-          onPress: async () => {
-            await clearAllData();
-            Alert.alert('সম্পন্ন', 'সব লোকাল ডাটা মুছে ফেলা হয়েছে।');
-          },
-        },
-      ]
-    );
+    setDeleteTarget('local');
+  };
+
+  const confirmDangerousDelete = async () => {
+    if (deleteTarget === 'account') {
+      const res = await deleteOwnAccount();
+      if (!res.success) {
+        throw new Error(res.messageBn);
+      }
+      await clearAllData();
+      setDeleteTarget(null);
+      await signOut();
+      return;
+    }
+
+    if (deleteTarget === 'local') {
+      await clearAllData();
+      setDeleteTarget(null);
+      Alert.alert('সম্পন্ন', 'সব লোকাল ডাটা মুছে ফেলা হয়েছে।');
+    }
   };
 
   return (
+    <>
     <KeyboardAvoidingView
       style={{ flex: 1, backgroundColor: THEME.background }}
       behavior={Platform.OS === 'ios' ? 'padding' : undefined}
@@ -745,6 +736,28 @@ export default function SettingsScreen() {
         </View>
       </ScrollView>
     </KeyboardAvoidingView>
+
+    <DeleteConfirmModal
+      visible={deleteTarget !== null}
+      title={
+        deleteTarget === 'account'
+          ? 'অ্যাকাউন্ট স্থায়ীভাবে মুছুন'
+          : 'সব লোকাল ডাটা মুছুন'
+      }
+      message={
+        deleteTarget === 'account'
+          ? 'আপনার অ্যাকাউন্ট এবং ক্লাউড ও ডিভাইসের সব মামলা স্থায়ীভাবে মুছে যাবে। নিশ্চিত হলে লগইন পাসওয়ার্ড দিন।'
+          : 'ডিভাইসের সব মামলা ও কার্যক্রমের ইতিহাস স্থায়ীভাবে মুছে যাবে। নিশ্চিত হলে লগইন পাসওয়ার্ড দিন।'
+      }
+      confirmLabel={
+        deleteTarget === 'account'
+          ? 'অ্যাকাউন্ট মুছে ফেলুন'
+          : 'সব মুছে ফেলুন'
+      }
+      onClose={() => setDeleteTarget(null)}
+      onConfirmed={confirmDangerousDelete}
+    />
+    </>
   );
 }
 

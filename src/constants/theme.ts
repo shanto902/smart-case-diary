@@ -24,17 +24,21 @@ export function getStatusColors(status: string): { bg: string; fg: string } {
       return { bg: '#FEE2E2', fg: '#B91C1C' };
     case 'তদন্ত':
     case 'সমন':
+    case 'সমন ফেরত':
     case 'পত্রিকা বিজ্ঞপ্তি':
       return { bg: '#FEF3C7', fg: '#B45309' };
     case 'উপস্থিতি':
     case 'বদলী':
     case 'চার্জ':
+    case 'চার্জশীট':
     case 'এডমিশন':
       return { bg: '#E0F2FE', fg: '#0369A1' };
     case 'সাক্ষী':
     case 'যুক্তিতর্ক':
     case '৩৪২':
       return { bg: '#F3E8FF', fg: '#7E22CE' };
+    case 'নারাজী':
+      return { bg: '#FFEDD5', fg: '#C2410C' };
     case 'রায়':
     case 'নিষ্পত্তি':
       return { bg: '#DCFCE7', fg: '#15803D' };

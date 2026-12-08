@@ -7,6 +7,7 @@ create table if not exists public.cases (
   user_id uuid not null references auth.users(id) on delete cascade,
   case_number text not null,
   case_year text not null default '',
+  gr_number text not null default '',
   case_type text not null,
   police_station text not null default '',
   court_name text not null default '',
@@ -122,6 +123,9 @@ alter table public.cases
 
 alter table public.cases
   add column if not exists case_year text not null default '';
+
+alter table public.cases
+  add column if not exists gr_number text not null default '';
 
 alter table public.cases
   add column if not exists represented_side text not null default 'বাদী পক্ষ';

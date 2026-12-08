@@ -293,6 +293,78 @@ export async function updateAccountName(fullName: string): Promise<{
   }
 }
 
+/**
+ * Re-checks the signed-in user's login password before destructive actions.
+ * Does not change the active session on failure.
+ */
+export async function verifyAccountPassword(password: string): Promise<{
+  success: boolean;
+  messageBn: string;
+}> {
+  const supabase = getSupabaseClient();
+  if (!supabase) {
+    return { success: false, messageBn: 'Supabase সংযুক্ত নয়।' };
+  }
+
+  const trimmed = password.trim();
+  if (!trimmed) {
+    return { success: false, messageBn: 'পাসওয়ার্ড লিখুন।' };
+  }
+
+  try {
+    const { data: userData, error: userError } = await supabase.auth.getUser();
+    if (userError || !userData.user) {
+      return {
+        success: false,
+        messageBn: 'পাসওয়ার্ড যাচাই করতে আগে লগইন করুন।',
+      };
+    }
+
+    const email = userData.user.email?.trim();
+    const phone =
+      (typeof userData.user.user_metadata?.phone === 'string'
+        ? userData.user.user_metadata.phone
+        : '') ||
+      userData.user.phone ||
+      '';
+
+    let authError: { message: string } | null = null;
+
+    if (email) {
+      const { error } = await supabase.auth.signInWithPassword({
+        email,
+        password: trimmed,
+      });
+      authError = error;
+    } else if (phone) {
+      const { error } = await supabase.auth.signInWithPassword({
+        phone: normalizeBdPhone(phone),
+        password: trimmed,
+      });
+      authError = error;
+    } else {
+      return {
+        success: false,
+        messageBn: 'অ্যাকাউন্টের ইমেইল/ফোন পাওয়া যায়নি।',
+      };
+    }
+
+    if (authError) {
+      return {
+        success: false,
+        messageBn: 'ভুল পাসওয়ার্ড। মুছে ফেলতে সঠিক পাসওয়ার্ড দিন।',
+      };
+    }
+
+    return { success: true, messageBn: 'পাসওয়ার্ড যাচাই সফল।' };
+  } catch {
+    return {
+      success: false,
+      messageBn: 'ইন্টারনেট সংযোগ নেই — পাসওয়ার্ড যাচাই করা যায়নি।',
+    };
+  }
+}
+
 export async function updateAccountPassword(newPassword: string): Promise<{
   success: boolean;
   messageBn: string;
